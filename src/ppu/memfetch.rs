@@ -63,7 +63,7 @@ impl PPU {
 
     /// Performs the 8 cycle memory fetch step to fill the latches in
     /// the sprite rendering unit. Separate for each sprite.
-    fn step_sprite_memory_fetch(&mut self, sprite_num: usize) -> Result<(), String> {
+    pub(super) fn step_sprite_memory_fetch(&mut self, sprite_num: usize) -> Result<(), String> {
         let operation = (self.dot - 1) % 8;
 
         // Offset indexing to secondary OAM
