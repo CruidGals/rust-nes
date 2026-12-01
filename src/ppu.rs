@@ -3,8 +3,9 @@ pub mod background_rendering_unit;
 pub mod sprite_rendering_unit;
 pub mod memfetch;
 pub mod rendering;
+pub mod sprite_eval;
 
-use crate::ppu::{background_rendering_unit::BackgroundRenderingUnit, ppubus::PPUBus, sprite_rendering_unit::SpriteRenderingUnit};
+use crate::ppu::{background_rendering_unit::BackgroundRenderingUnit, ppubus::PPUBus, sprite_eval::OAMEvaluationFields, sprite_rendering_unit::SpriteRenderingUnit};
 use bitflags::bitflags;
 
 /***
@@ -64,12 +65,16 @@ pub struct PPU {
     cycle_count: i32,
     background_rendering_unit: BackgroundRenderingUnit,
     sprite_rendering_units: [SpriteRenderingUnit; 8],
+    odd_frame: bool,
 
     /* Sprite mem fetch latches */
     pub sprite_empty: bool,
     pub sprite_fine_y: u16,
     pub sprite_tile_id: u8,
     pub horizontal_flip: bool,
+
+    /* OAM buffering variables */
+    oam_eval_props: OAMEvaluationFields,
 
     /* Wiring */
     data_bus: u8, // USED FOR CPU COMMUNICATION
@@ -101,11 +106,16 @@ impl PPU {
             // Disregard the current units, will be replaced once sprite data is filled.
             sprite_rendering_units: [SpriteRenderingUnit::new(0, 0, 0, 0, false); 8],
 
+            odd_frame: false,
+
             /* Sprite specific mem fetch */
             sprite_empty: false,
             sprite_fine_y: 0,
             sprite_tile_id: 0,
             horizontal_flip: false,
+
+            /* OAM buffering variables */
+            oam_eval_props: OAMEvaluationFields::new(),
 
             /* Wiring */
             data_bus: 0,
@@ -113,12 +123,51 @@ impl PPU {
         })
     }
 
-    pub fn tick() -> Result<(), String> {
-        // TODO: On scanline 20, on an odd frame it takes 340 dots instead of 341.
-        // The resting dot 341 is instead skipped on this frame
+    /// Performs a "tick", meaning take a PPU cycle.
+    pub fn tick(&mut self) -> Result<(), String> {
+        match self.scanline {
+            0..=239 | 261 => {
+                // DOTS 1-256: Visible part of the horizontal scanline. During rendering,
+                // three things happen:
+                //  1. Pixel fetching. From the background and sprite unit shift registers,
+                //     we grab the pixel to draw
+                //  2. Background memory fetch. This is an 8 cycle process that grabs the
+                //     nametable byte, attribute byte, and pattern table bytes to push
+                //     onto the shift registers
+                //  3, Sprite evaluation. Dots 1-64 handle clearing of secondary OAM. Dots
+                //     64-256 performs sprite evaluation to fill the secondary OAM.
+                //
+                // Fetching pixel data must happen first. These should before any
+                // internal background or sprite unit fetches, as they may overwrite
+                // memory
+                //
+                // TODO: Check if rendering fully stops at dot 256 or not
+                if self.dot >= 1 && self.dot <= 256 {
+                    self.determine_pixel();
+
+                    // Perform the background fetch within this dot range as well
+                    self.step_background_memory_fetch()?;
+                }
+
+                // TODO: Implement the inc hori(v) and vert(v)
+
+                // TODO: Handle sprite evaluation steps (including secondary OAM)
+                // fetch along with the sprite unit loading
 
 
+                // If at the later dots, perform the unused nametable fetches
+                if self.dot == 338 || self.dot == 340 {
+                    let address = 0x2000 | (self.v & 0x0FFF);
+                    self.background_rendering_unit.nametable_latch = self.read(address)?;
+                }
+            },
+            240..=260 => {
+                // TODO: Vblank set and other stuff
+            },
+            _ => panic!("Scanline has a value above 261, the max value it should have.")
+        }
 
+        self.step_cycle();
         Ok(())
     }
 }
@@ -298,6 +347,43 @@ impl PPU {
     /// Increments OAM address using wrapping add
     fn increment_oam_addr(&mut self) -> () {
         self.oamaddr = self.oamaddr.wrapping_add(1);
+    }
+
+    /// Increments scanline safely
+    fn increment_scanline(&mut self) -> () {
+        if self.scanline > 261 {
+            panic!("Scanline has a value above 261, the max value it should have.")
+        }
+
+        if self.scanline == 261 {
+            // CHECK IF NEED TO SKIP A DOT (if odd frame and rendering enabled)
+            if self.odd_frame && !self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING) {
+                self.dot = 1;
+            }
+
+            self.scanline = 0;
+            self.odd_frame = !self.odd_frame;
+        } else {
+            self.scanline += 1;
+        }
+    }
+
+    /// Increments the cycle counts (the dots). This handles dot increment
+    /// and wrapping of scanline
+    fn step_cycle(&mut self) -> () {
+        if self.dot > 340 {
+            panic!("Dot has a value above 340, the max value it should have.")
+        }
+
+        if self.dot == 340 {
+            // Increment the scanline
+            self.increment_scanline();
+            self.dot = 0
+        } else {
+            self.dot += 1;
+        }
+
+        self.cycle_count += 1;
     }
 }
 

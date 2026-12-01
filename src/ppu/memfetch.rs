@@ -5,13 +5,13 @@
 //! 4. Pattern table high byte
 //! Each of these takes two cycles.
 
-use crate::ppu::{PPU, PPUCTRL, sprite_rendering_unit::SpriteRenderingUnit};
+use crate::ppu::{PPU, PPUCTRL};
 
 impl PPU {
 
     /// Performs the 8 cycle memory fetch step to fill the latches in
     /// the background rendering unit
-    fn step_background_memory_fetch(&mut self) -> Result<(), String> {
+    pub fn step_background_memory_fetch(&mut self) -> Result<(), String> {
         // Since the flow takes 8 cycles, we can use modulo to effectively
         // split operations
 
@@ -44,6 +44,16 @@ impl PPU {
                     true);
                 
                 self.background_rendering_unit.pattern_high_latch = self.read(address)?;
+
+                // Right after grabbing the latch, load it into the register immediately.
+                // Ensure that the pixel is fetched and the shift registers are shifted
+                // before this function is called. If called too early, this may overwrite
+                // a singular bit for a certain background and might cause visual issues.
+                self.background_rendering_unit.load_pattern_latch_into_register();
+                self.background_rendering_unit.load_attribute_bit_latch(
+                    ((self.v >> 1) & 0x01) as u8,   // Bit 1 of coarse x
+                    ((self.v >> 6) & 0x01) as u8,   // Bit 1 of coarse y
+                )?;
             }
             _ => {}
         }
@@ -171,7 +181,7 @@ impl PPU {
                if high { 1 << 3 } else { 0 } |               // Bit plane
                (self.sprite_fine_y & 0x07);
     }
-    
+
     /// Returns a boolean saying whether the sprite is either empty
     /// or out of bounds
     fn sprite_range_check(&self, y_index: u16) -> bool {

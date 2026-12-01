@@ -5,7 +5,8 @@ use crate::ppu::{PPU, PPUMASK, PPUSTATUS};
 /// Actual rendering logic
 impl PPU {
     /// Given a background unit and a set of sprite units (from the PPU),
-    /// determine the pixel that is drawn at the timestamp.
+    /// determine the pixel that is drawn at the timestamp. Accounts for
+    /// the rendering flags located in PPUMASK
     /// 
     /// NOTE: This function shifts the shift registers. Do NOT shift the
     /// registers after this function is called, as this function will
