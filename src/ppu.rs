@@ -127,6 +127,7 @@ impl PPU {
     pub fn tick(&mut self) -> Result<(), String> {
         match self.scanline {
             0..=239 | 261 => {
+
                 // DOTS 1-256: Visible part of the horizontal scanline. During rendering,
                 // three things happen:
                 //  1. Pixel fetching. From the background and sprite unit shift registers,
@@ -134,31 +135,51 @@ impl PPU {
                 //  2. Background memory fetch. This is an 8 cycle process that grabs the
                 //     nametable byte, attribute byte, and pattern table bytes to push
                 //     onto the shift registers
-                //  3, Sprite evaluation. Dots 1-64 handle clearing of secondary OAM. Dots
-                //     64-256 performs sprite evaluation to fill the secondary OAM.
                 //
                 // Fetching pixel data must happen first. These should before any
                 // internal background or sprite unit fetches, as they may overwrite
                 // memory
-                //
-                // TODO: Check if rendering fully stops at dot 256 or not
-                if self.dot >= 1 && self.dot <= 256 {
-                    self.determine_pixel();
+                match self.dot {
+                    // Perform pixel data fetching
+                    1..=256 => {
+                        self.determine_pixel();
+                        self.step_background_memory_fetch()?;
+                    }
 
-                    // Perform the background fetch within this dot range as well
-                    self.step_background_memory_fetch()?;
+                    // Pre fill the shift registers
+                    321..=336 => self.step_background_memory_fetch()?,
+
+                    // Unused nametable fetches
+                    338 | 340 => {
+                        let address = 0x2000 | (self.v & 0x0FFF);
+                        self.background_rendering_unit.nametable_latch = self.read(address)?;
+                    }
+                    _ => {}
                 }
 
                 // TODO: Implement the inc hori(v) and vert(v)
 
-                // TODO: Handle sprite evaluation steps (including secondary OAM)
-                // fetch along with the sprite unit loading
-
-
-                // If at the later dots, perform the unused nametable fetches
-                if self.dot == 338 || self.dot == 340 {
-                    let address = 0x2000 | (self.v & 0x0FFF);
-                    self.background_rendering_unit.nametable_latch = self.read(address)?;
+                // Sprite Evaluation Steps
+                //
+                // There are four steps in the process:
+                //   1. Clearing secondary OAM. From dots 1-64, entire contents of seconday OAM
+                //      is set to $FF, effectively clearing the entire memory
+                //   2. The PPU begins scanning for sprites that currently appear on the scanline.
+                //      It only checks up to 8 sprites (the limit for secondary OAM) and any after,
+                //      a sprite overflow flag will trigger. After the sprites have been populated,
+                //      it will perform dummy reads until the next step. This happens from dots
+                //      65-256
+                //   3. Once the secondary OAM is filled, we spend 64 dots (257-320) to transfer
+                //      this information into the sprite rendering units.
+                //   4. For the last few dots, we perform dummy reads to secondary OAM to fill
+                //      in the gaps that nothing happens.
+                match self.dot {
+                    // Perform pixel data fetching
+                    1..=64 => self.secondary_oam_clear()?,
+                    65..=256 => self.sprite_evaluation()?,
+                    257..=320 => self.sprite_memory_fetch()?,
+                    321..=340 => self.sprite_dummy_read()?,
+                    _ => {}
                 }
             },
             240..=260 => {
