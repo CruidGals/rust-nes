@@ -89,36 +89,8 @@ impl CPU {
     }
 
     pub fn tick(&mut self) -> Result<(), String> {
-        // TODO stub: Polling PPU's NMI wire
+        // TODO stub: Polling PPU's NMI wire, the moment it turns on rather than if its on or not
 
-        // Choose the opcode if on first cycle step
-        // if self.cycle_step == 1 {
-        //     let opcode = self.read(self.pc)?;
-        //     self.curr_opcode = self.choose_opcode(opcode);
-        //     // Debug
-        //     if let Some(logger) = &mut self.logger {
-        //         logger.reset_cpu_state(self.pc, self.a, self.x, self.y, self.p.bits() | 0x20, self.sp, self.cycle_count);
-        //         logger.add_opcode(opcode);
-        //     }
-
-        //     self.increment_pc();
-        //     self.step_cycle();
-        // } else {
-        //     // Run through the instruction
-        //     if self.curr_opcode.is_none() {
-        //         panic!("Cycle step incremented even though opcode not selected");
-        //     }
-            
-        //     // Step thru the instruction
-        //     let op = self.curr_opcode.unwrap();
-        //     op(self)?;
-        // }
-
-        // CPU runs its tick function in this priority
-        //   1. Instruction (if currently in one)
-        //   2. DMA (if inside a process)
-        //   3. Choose an opcode to read an instruction
-        // (if there is any more i find i'll add it here)
         if let Some(op) = self.curr_opcode {
             op(self)?;
         } else if self.dma.enabled {

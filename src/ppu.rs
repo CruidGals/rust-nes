@@ -7,6 +7,7 @@ pub mod sprite_eval;
 
 use crate::ppu::{background_rendering_unit::BackgroundRenderingUnit, ppubus::PPUBus, sprite_eval::OAMEvaluationFields, sprite_rendering_unit::SpriteRenderingUnit};
 use bitflags::bitflags;
+use eframe::wgpu::naga::back::msl::sampler::Coord::Pixel;
 
 /***
  * Business logic for NES PPU
@@ -59,6 +60,9 @@ pub struct PPU {
     oamaddr: u8,
     read_buffer: u8, // Simulate the read buffer
 
+    /* Wires */
+    pub nmi: bool,
+
     /* Rendering attributes */
     scanline: u16,
     dot: u16,
@@ -97,6 +101,9 @@ impl PPU {
             oamaddr: 0,
             read_buffer: 0,
 
+            /* Wiring */
+            nmi: false,
+
             /* Rendering attributes */
             scanline: 0,
             dot: 0,
@@ -126,18 +133,20 @@ impl PPU {
     /// Performs a "tick", meaning take a PPU cycle.
     pub fn tick(&mut self) -> Result<(), String> {
         let rendering = self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
+        let mut pixel_color_info = 0x00;
 
         match self.scanline {
             0..=239 | 261 => {
 
                 // Grab pixels, even if rendering is off
                 if self.scanline != 261 && (1..=256).contains(&self.dot) {
-                    self.determine_pixel();
+                    pixel_color_info = self.determine_pixel();
                 }
 
                 // Clear NMI and VBlank
                 if self.scanline == 261 && self.dot == 1 {
                     self.ppustatus.remove(PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW | PPUSTATUS::SPRITE_ZERO_HIT);
+                    self.toggle_nmi();
                 }
 
                 if rendering {
@@ -216,7 +225,12 @@ impl PPU {
                         // Perform pixel data fetching
                         1..=64 if self.scanline != 261 => self.secondary_oam_clear()?,
                         65..=256 if self.scanline != 261 => self.sprite_evaluation()?,
-                        257..=320 => self.sprite_memory_fetch()?,
+                        257..=320 => {
+                            // OAMADDR is set to zero every tick
+                            self.oamaddr = 0;
+
+                            self.sprite_memory_fetch()?
+                        },
                         321 => {
                             // Reset the oam eval props
                             self.oam_eval_props = OAMEvaluationFields::new();
@@ -231,13 +245,24 @@ impl PPU {
             // Set VBlank
             241 if self.dot == 1 => {
                 self.ppustatus.set(PPUSTATUS::VBLANK, true);
-                self.ppuctrl.set(PPUCTRL::VBLANK_NMI, true);
+                
+                // If nmi enable on, trigger it
+                self.toggle_nmi();
             },
 
             // Idle scanlines
             240..=260 => {},
             _ => panic!("Scanline has a value above 261, the max value it should have.")
         }
+
+        let mut color_index = self.read(0x3F00 | u16::from(pixel_color_info))? & 0x3F;
+
+        // Apply the greyscale
+        if self.ppumask.contains(PPUMASK::GREYSCALE) {
+            color_index &= 0x30;
+        }
+
+        // TODO: Draw the pixel. Maybe a function that takes in color data into a screen function
 
         self.step_cycle();
         Ok(())
@@ -265,14 +290,31 @@ impl PPU {
         match address {
             // PPUSTATUS
             0x2002 => {
-                self.data_bus = self.ppustatus.bits();
+                // Or it with the open low 5 bits
+                self.data_bus = self.ppustatus.bits() | (self.data_bus & 0x1F);
                 self.w = false; // Always set this to false
+
+                // Clear the vblank flag
+                self.ppustatus.remove(PPUSTATUS::VBLANK);
+                self.toggle_nmi();
+
                 Ok(self.data_bus)
             },
 
             // OAMDATA
             0x2004 => {
-                self.data_bus = self.bus.read_oam(self.oamaddr);
+                // During secondary OAM clear (scanline 0-239, dots 1-64), reads to this
+                // return 0xFF:
+                //
+                // see: https://www.nesdev.org/wiki/PPU_sprite_evaluation
+                let rendering = self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
+
+                if rendering && (0..240).contains(&self.scanline) && (1..=64).contains(&self.dot) {
+                    self.data_bus = 0xFF;
+                } else {
+                    self.data_bus = self.bus.read_oam(self.oamaddr)
+                }
+
                 Ok(self.data_bus)
             }
         
@@ -299,9 +341,11 @@ impl PPU {
             // PPUCTRL
             0x2000 => {
                 // Set nametable bytes
-                self.t = (self.t & 0x73FF) | u16::from(value & 0x02) << 10;
+                self.t = (self.t & 0x73FF) | u16::from(value & 0x03) << 10;
 
-                self.ppuctrl = PPUCTRL::from_bits(value).expect("Value written to PPUCTRL is invalid.");
+                self.ppuctrl = PPUCTRL::from_bits_truncate(value).expect("Value written to PPUCTRL is invalid.");
+                self.toggle_nmi(); // Make sure to toggle nmi if there
+
                 self.data_bus = value;
                 Ok(())
             }
@@ -322,8 +366,21 @@ impl PPU {
 
             // OAMDATA
             0x2004 => {
-                self.bus.write_oam(self.oamaddr, value);
+                // Writes during the pre-render or visible scanlines during rendering to OAMDATA increment
+                // the high 6 bits of oam_addr and doesn't actually perform a write
+                //
+                // see: https://www.nesdev.org/wiki/PPU_registers#OAMDATA_-_Sprite_RAM_data_($2004_read/write)
+                let rendering = self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
+
+                if rendering && (0..240 | 261).contains(&self.scanline) {
+                    let mut high_bits = (self.oamaddr & !0x03) >> 6;
+                    high_bits = (high_bits + 1) & 0x3F;
+                    self.oamaddr = (high_bits << 2) | (self.oamaddr & 0x03);
+                } else {
+                    self.bus.write_oam(self.oamaddr, value);
                 self.increment_oam_addr();
+                }
+
                 self.data_bus = value;
                 Ok(())
             }
@@ -429,7 +486,7 @@ impl PPU {
 
         if self.scanline == 261 {
             // CHECK IF NEED TO SKIP A DOT (if odd frame and rendering enabled)
-            if self.odd_frame && !self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING) {
+            if self.odd_frame && self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING) {
                 self.dot = 1;
             }
 
@@ -449,8 +506,8 @@ impl PPU {
 
         if self.dot == 340 {
             // Increment the scanline
+            self.dot = 0;
             self.increment_scanline();
-            self.dot = 0
         } else {
             self.dot += 1;
         }
@@ -495,6 +552,15 @@ impl PPU {
 
         // Put coarse_y back into v
         self.v = (self.v & !0x03E0) | (coarse_y << 5);
+    }
+
+    /// Sets or clear the NMI wire based on whether both NMI enable
+    /// and VBlank flag is turned on.
+    fn toggle_nmi(&mut self) -> () {
+        let nmi_enable = self.ppuctrl.contains(PPUCTRL::VBLANK_NMI);
+        let vblank = self.ppustatus.contains(PPUSTATUS::VBLANK);
+
+        self.nmi = nmi_enable && vblank;
     }
 }
 
