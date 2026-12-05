@@ -125,66 +125,117 @@ impl PPU {
 
     /// Performs a "tick", meaning take a PPU cycle.
     pub fn tick(&mut self) -> Result<(), String> {
+        let rendering = self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
+
         match self.scanline {
             0..=239 | 261 => {
 
-                // DOTS 1-256: Visible part of the horizontal scanline. During rendering,
-                // three things happen:
-                //  1. Pixel fetching. From the background and sprite unit shift registers,
-                //     we grab the pixel to draw
-                //  2. Background memory fetch. This is an 8 cycle process that grabs the
-                //     nametable byte, attribute byte, and pattern table bytes to push
-                //     onto the shift registers
-                //
-                // Fetching pixel data must happen first. These should before any
-                // internal background or sprite unit fetches, as they may overwrite
-                // memory
-                match self.dot {
-                    // Perform pixel data fetching
-                    1..=256 => {
-                        self.determine_pixel();
-                        self.step_background_memory_fetch()?;
-                    }
-
-                    // Pre fill the shift registers
-                    321..=336 => self.step_background_memory_fetch()?,
-
-                    // Unused nametable fetches
-                    338 | 340 => {
-                        let address = 0x2000 | (self.v & 0x0FFF);
-                        self.background_rendering_unit.nametable_latch = self.read(address)?;
-                    }
-                    _ => {}
+                // Grab pixels, even if rendering is off
+                if self.scanline != 261 && (1..=256).contains(&self.dot) {
+                    self.determine_pixel();
                 }
 
-                // TODO: Implement the inc hori(v) and vert(v)
+                // Clear NMI and VBlank
+                if self.scanline == 261 && self.dot == 1 {
+                    self.ppustatus.remove(PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW | PPUSTATUS::SPRITE_ZERO_HIT);
+                }
 
-                // Sprite Evaluation Steps
-                //
-                // There are four steps in the process:
-                //   1. Clearing secondary OAM. From dots 1-64, entire contents of seconday OAM
-                //      is set to $FF, effectively clearing the entire memory
-                //   2. The PPU begins scanning for sprites that currently appear on the scanline.
-                //      It only checks up to 8 sprites (the limit for secondary OAM) and any after,
-                //      a sprite overflow flag will trigger. After the sprites have been populated,
-                //      it will perform dummy reads until the next step. This happens from dots
-                //      65-256
-                //   3. Once the secondary OAM is filled, we spend 64 dots (257-320) to transfer
-                //      this information into the sprite rendering units.
-                //   4. For the last few dots, we perform dummy reads to secondary OAM to fill
-                //      in the gaps that nothing happens.
-                match self.dot {
-                    // Perform pixel data fetching
-                    1..=64 => self.secondary_oam_clear()?,
-                    65..=256 => self.sprite_evaluation()?,
-                    257..=320 => self.sprite_memory_fetch()?,
-                    321..=340 => self.sprite_dummy_read()?,
-                    _ => {}
+                if rendering {
+                    // DOTS 1-256: Visible part of the horizontal scanline. During rendering,
+                    // three things happen:
+                    //  1. Pixel fetching. From the background and sprite unit shift registers,
+                    //     we grab the pixel to draw
+                    //  2. Background memory fetch. This is an 8 cycle process that grabs the
+                    //     nametable byte, attribute byte, and pattern table bytes to push
+                    //     onto the shift registers
+                    //
+                    // Fetching pixel data must happen first. This also happens regardless of
+                    // whether rendering is on or not, so the determine pixel function happens
+                    // outside of the if statement.
+                    match self.dot {
+                        // Perform pixel data fetching
+                        1..=256 => self.step_background_memory_fetch()?,
+
+                        // Prefill shift registers, but we must shift as well
+                        321..=336 => {
+                            self.background_rendering_unit.shift_pattern_registers();
+                            self.background_rendering_unit.shift_attribute_registers();
+                            self.step_background_memory_fetch()?;
+                        }
+
+                        // Unused nametable fetches
+                        338 | 340 => {
+                            let address = 0x2000 | (self.v & 0x0FFF);
+                            self.background_rendering_unit.nametable_latch = self.read(address)?;
+                        }
+                        _ => {}
+                    }
+
+                    // Performs the increments on coarse X and Y methodically
+                    match self.dot {
+                        // Perform the increment of horizontal v
+                        dot @ 8..256 if dot % 8 == 0 => self.increment_horizontal_v(),
+
+                        // Increment both specifically on dot 256
+                        256 => {
+                            self.increment_horizontal_v();
+                            self.increment_vertical_v();
+                        }
+
+                        // hori(v) = hori(t)
+                        257 => {
+                            self.v = (self.v & !0x041F) | (self.t & 0x041F);
+                        }
+
+                        // vert(v) = vert(t) every tick ONLY ON scanline 261
+                        280..=304 if self.scanline == 261 => {
+                            self.v = (self.v & !0x7BE0) | (self.t & 0x7BE0);
+                        }
+
+                        // Perform the increment of horizontal v for the last 2 fetches
+                        dot @ 328..=336 if dot % 8 == 0 => self.increment_horizontal_v(),
+
+                        _ => {}
+                    }
+
+                    // Sprite Evaluation Steps
+                    //
+                    // There are four steps in the process:
+                    //   1. Clearing secondary OAM. From dots 1-64, entire contents of seconday OAM
+                    //      is set to $FF, effectively clearing the entire memory
+                    //   2. The PPU begins scanning for sprites that currently appear on the scanline.
+                    //      It only checks up to 8 sprites (the limit for secondary OAM) and any after,
+                    //      a sprite overflow flag will trigger. After the sprites have been populated,
+                    //      it will perform dummy reads until the next step. This happens from dots
+                    //      65-256
+                    //   3. Once the secondary OAM is filled, we spend 64 dots (257-320) to transfer
+                    //      this information into the sprite rendering units.
+                    //   4. For the last few dots, we perform dummy reads to secondary OAM to fill
+                    //      in the gaps that nothing happens.
+                    match self.dot {
+                        // Perform pixel data fetching
+                        1..=64 if self.scanline != 261 => self.secondary_oam_clear()?,
+                        65..=256 if self.scanline != 261 => self.sprite_evaluation()?,
+                        257..=320 => self.sprite_memory_fetch()?,
+                        321 => {
+                            // Reset the oam eval props
+                            self.oam_eval_props = OAMEvaluationFields::new();
+                            self.sprite_dummy_read()?;
+                        }
+                        322..=340 => self.sprite_dummy_read()?,
+                        _ => {}
+                    }
                 }
             },
-            240..=260 => {
-                // TODO: Vblank set and other stuff
+
+            // Set VBlank
+            241 if self.dot == 1 => {
+                self.ppustatus.set(PPUSTATUS::VBLANK, true);
+                self.ppuctrl.set(PPUCTRL::VBLANK_NMI, true);
             },
+
+            // Idle scanlines
+            240..=260 => {},
             _ => panic!("Scanline has a value above 261, the max value it should have.")
         }
 
@@ -405,6 +456,45 @@ impl PPU {
         }
 
         self.cycle_count += 1;
+    }
+
+    /// Increments coarse X (simulates inc hori(v) )
+    fn increment_horizontal_v(&mut self) -> () {
+        if (self.v & 0x001F) == 31 {
+            // Reset coarse X to zero and switch nametable
+            self.v &= !0x001F;
+            self.v ^= 0x0400;
+        } else {
+            self.v += 1;
+        }
+    }
+
+    /// Increments coarse Y (simulates inc vert(v) )
+    fn increment_vertical_v(&mut self) -> () {
+        // Increment fine Y if it hasn't reached 7
+        if (self.v & 0x7000) != 0x7000 {
+            self.v += 0x1000;
+            return;
+        }
+
+        // Set fine y to zero
+        self.v &= !0x7000;
+        let mut coarse_y = (self.v & 0x03E0) >> 5;
+
+        if coarse_y == 29 {
+            // Wrap coarse y and switch nametable
+            coarse_y = 0;
+            self.v ^= 0x0800;
+        } else if coarse_y == 31 {
+            // Edge case
+            coarse_y = 0;
+        } else {
+            // Increment coarse y
+            coarse_y += 1;
+        }
+
+        // Put coarse_y back into v
+        self.v = (self.v & !0x03E0) | (coarse_y << 5);
     }
 }
 
