@@ -1,5 +1,7 @@
 use std::error::Error;
 
+use crate::util::error::NESError;
+
 use crate::{
     cartridge::Cartridge,
     cpu::{CPU, cpubus::CPUBus},
@@ -40,7 +42,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 /// Power up function for the NES. Creates entirely new dependencies.
 /// For now it just returns an NES struct containing the dependencies
 /// required to use an NES
-fn power_up(rom: &[u8]) -> Result<NES, String> {
+fn power_up(rom: &[u8]) -> Result<NES, NESError> {
     let cartridge = Cartridge::new(rom)?;
     let ppu = PPU::new(PPUBus::new());
     let cpu = CPU::new(CPUBus::new(), true)?;

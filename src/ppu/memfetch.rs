@@ -5,6 +5,7 @@
 //! 4. Pattern table high byte
 //! Each of these takes two cycles.
 
+use crate::util::error::NESError;
 use crate::{
     cartridge::Cartridge,
     ppu::{PPU, PPUCTRL},
@@ -16,7 +17,7 @@ impl PPU {
     pub fn step_background_memory_fetch(
         &mut self,
         cartridge: &mut Cartridge,
-    ) -> Result<(), String> {
+    ) -> Result<(), NESError> {
         // Since the flow takes 8 cycles, we can use modulo to effectively
         // split operations
 
@@ -78,7 +79,7 @@ impl PPU {
         &mut self,
         cartridge: &mut Cartridge,
         sprite_num: usize,
-    ) -> Result<(), String> {
+    ) -> Result<(), NESError> {
         let operation = (self.dot - 1) % 8;
 
         // Offset indexing to secondary OAM

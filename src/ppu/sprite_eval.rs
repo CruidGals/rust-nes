@@ -1,5 +1,6 @@
 //! Sprite evaluation: clearing secondary OAM and copying in-range sprites into it.
 
+use crate::util::error::NESError;
 use crate::{
     cartridge::Cartridge,
     ppu::{PPU, PPUCTRL, PPUSTATUS},
@@ -73,10 +74,10 @@ impl OAMEvaluationFields {
 }
 
 impl PPU {
-    pub fn secondary_oam_clear(&mut self) -> Result<(), String> {
+    pub fn secondary_oam_clear(&mut self) -> Result<(), NESError> {
         // If the dots aren't between 1 and 64 (inclusive), there is a serious error
         // in the code. Also check if the scanline is within range
-        if (self.scanline > 239) || (self.dot < 1 || self.dot > 64) {
+        if self.scanline > 239 || !(1..=64).contains(&self.dot) {
             panic!(
                 "Secondary OAM clear is called outside of expected cycle range or scanline range"
             );
@@ -93,8 +94,8 @@ impl PPU {
         Ok(())
     }
 
-    pub fn sprite_evaluation(&mut self) -> Result<(), String> {
-        if (self.scanline > 239) || (self.dot < 65 || self.dot > 256) {
+    pub fn sprite_evaluation(&mut self) -> Result<(), NESError> {
+        if self.scanline > 239 || !(65..=256).contains(&self.dot) {
             panic!("Sprite evaluation is called outside of expected cycle range or scanline range");
         }
 
@@ -172,8 +173,8 @@ impl PPU {
         Ok(())
     }
 
-    pub fn sprite_memory_fetch(&mut self, cartridge: &mut Cartridge) -> Result<(), String> {
-        if (self.scanline > 239 && self.scanline != 261) || (self.dot < 257 || self.dot > 320) {
+    pub fn sprite_memory_fetch(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
+        if (self.scanline > 239 && self.scanline != 261) || !(257..=320).contains(&self.dot) {
             panic!(
                 "Sprite memory fetch is called outside of expected cycle range or scanline range"
             );
@@ -191,7 +192,7 @@ impl PPU {
 
     /// Dummy reads to the read buffer while background shift registers
     /// are initializing.
-    pub fn sprite_dummy_read(&mut self) -> Result<(), String> {
+    pub fn sprite_dummy_read(&mut self) -> Result<(), NESError> {
         if (self.scanline > 239 && self.scanline != 261) || (self.dot > 0 && self.dot < 321) {
             panic!("Sprite dummy read is called outside of expected cycle range or scanline range");
         }

@@ -3,6 +3,7 @@
  */
 
 use crate::cartridge::{Cartridge, NametableArrangement};
+use crate::util::error::{AccessType, NESError};
 
 #[derive(Debug)]
 pub struct PPUBus {
@@ -25,7 +26,7 @@ impl PPUBus {
     ///
     /// Read from PPU vram or cartridge
     ///
-    pub fn read(&self, cartridge: &mut Cartridge, address: u16) -> Result<u8, String> {
+    pub fn read(&self, cartridge: &mut Cartridge, address: u16) -> Result<u8, NESError> {
         match address {
             // Catridge read to pattern table
             0x0000..=0x1FFF => cartridge.ppu_read(address),
@@ -47,7 +48,10 @@ impl PPUBus {
 
                 Ok(self.palette_ram[offset as usize])
             }
-            _ => Err(format!("Address {:#X} is outside of VRAM range", address)),
+            _ => Err(NESError::Unmapped {
+                address,
+                access_type: AccessType::PPURead,
+            }),
         }
     }
 
@@ -59,7 +63,7 @@ impl PPUBus {
         cartridge: &mut Cartridge,
         address: u16,
         value: u8,
-    ) -> Result<(), String> {
+    ) -> Result<(), NESError> {
         match address {
             // Catridge writes (probably no-op but its dealt with at mapper level)
             0x0000..=0x1FFF => cartridge.ppu_write(address, value),
@@ -85,7 +89,10 @@ impl PPUBus {
                 self.palette_ram[offset as usize] = value;
                 Ok(())
             }
-            _ => Err(format!("Address {:#X} is outside of VRAM range", address)),
+            _ => Err(NESError::Unmapped {
+                address,
+                access_type: AccessType::PPUWrite,
+            }),
         }
     }
 
@@ -115,27 +122,27 @@ impl PPUBus {
     }
 
     /// Read from secondary OAM
-    pub fn read_secondary_oam(&self, address: u8) -> Result<u8, String> {
+    pub fn read_secondary_oam(&self, address: u8) -> Result<u8, NESError> {
         match address {
             0..0x20 => Ok(self.secondary_oam[address as usize]),
-            _ => Err(format!(
-                "Address {:#X} is outside of secondary OAM range",
-                address
-            )),
+            _ => Err(NESError::Unmapped {
+                address: u16::from(address),
+                access_type: AccessType::SecondaryOAMRead,
+            }),
         }
     }
 
     /// Write to secondary OAM
-    pub fn write_secondary_oam(&mut self, address: u8, value: u8) -> Result<(), String> {
+    pub fn write_secondary_oam(&mut self, address: u8, value: u8) -> Result<(), NESError> {
         match address {
             0..0x20 => {
                 self.secondary_oam[address as usize] = value;
                 Ok(())
             }
-            _ => Err(format!(
-                "Address {:#X} is outside of secondary OAM range",
-                address
-            )),
+            _ => Err(NESError::Unmapped {
+                address: u16::from(address),
+                access_type: AccessType::SecondaryOAMWrite,
+            }),
         }
     }
 }

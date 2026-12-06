@@ -5,6 +5,7 @@
 use super::CPU;
 use crate::cartridge::Cartridge;
 use crate::ppu::PPU;
+use crate::util::error::NESError;
 
 // ==================================================================
 // BASE INSTRUCTIONS FOR ADDRESSING MODES
@@ -23,7 +24,7 @@ use crate::ppu::PPU;
 ///
 pub(super) fn absolute_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -45,10 +46,10 @@ where
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "absolute_addr_r".to_string(),
+        }),
     }
 }
 
@@ -57,7 +58,7 @@ where
 ///
 pub(super) fn absolute_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -92,10 +93,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "absolute_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -106,7 +107,7 @@ where
 ///
 pub(super) fn absolute_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -128,10 +129,10 @@ where
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "absolute_addr_w".to_string(),
+        }),
     }
 }
 
@@ -143,7 +144,7 @@ where
 ///
 pub(super) fn zero_page_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -159,10 +160,10 @@ where
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "zero_page_addr_r".to_string(),
+        }),
     }
 }
 
@@ -171,7 +172,7 @@ where
 ///
 pub(super) fn zero_page_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -201,10 +202,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "zero_page_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -214,7 +215,7 @@ where
 ///
 pub(super) fn zero_page_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -230,10 +231,10 @@ where
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "zero_page_addr_w".to_string(),
+        }),
     }
 }
 // ------------------------------------------------------------------
@@ -244,7 +245,7 @@ where
 ///
 pub(super) fn zero_page_indexed_x_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -269,10 +270,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "zero_page_indexed_x_addr_r".to_string(),
+            }),
         }
     }
 }
@@ -282,7 +283,7 @@ where
 ///
 pub(super) fn zero_page_indexed_x_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -319,10 +320,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "zero_page_indexed_x_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -332,7 +333,7 @@ where
 ///
 pub(super) fn zero_page_indexed_x_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -357,10 +358,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "zero_page_indexed_x_addr_w".to_string(),
+            }),
         }
     }
 }
@@ -373,7 +374,7 @@ where
 ///
 pub(super) fn zero_page_indexed_y_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -398,10 +399,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "zero_page_indexed_y_addr_r".to_string(),
+            }),
         }
     }
 }
@@ -411,7 +412,7 @@ where
 ///
 pub(super) fn zero_page_indexed_y_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -448,10 +449,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "zero_page_indexed_y_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -461,7 +462,7 @@ where
 ///
 pub(super) fn zero_page_indexed_y_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -486,10 +487,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "zero_page_indexed_y_addr_w".to_string(),
+            }),
         }
     }
 }
@@ -502,7 +503,7 @@ where
 ///
 pub(super) fn absolute_indexed_x_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -542,10 +543,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "absolute_indexed_x_addr_r".to_string(),
+            }),
         }
     }
 }
@@ -555,7 +556,7 @@ where
 ///
 pub(super) fn absolute_indexed_x_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -604,10 +605,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "absolute_indexed_x_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -618,7 +619,7 @@ where
 ///
 pub(super) fn absolute_indexed_x_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -655,10 +656,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "absolute_indexed_x_addr_w".to_string(),
+            }),
         }
     }
 }
@@ -671,7 +672,7 @@ where
 ///
 pub(super) fn absolute_indexed_y_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -711,10 +712,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "absolute_indexed_y_addr_r".to_string(),
+            }),
         }
     }
 }
@@ -724,7 +725,7 @@ where
 ///
 pub(super) fn absolute_indexed_y_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -773,10 +774,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "absolute_indexed_y_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -787,7 +788,7 @@ where
 ///
 pub(super) fn absolute_indexed_y_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -824,10 +825,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "absolute_indexed_y_addr_w".to_string(),
+            }),
         }
     }
 }
@@ -840,7 +841,7 @@ where
 ///
 pub(super) fn indexed_indirect_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -878,10 +879,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "indexed_indirect_addr_r".to_string(),
+            }),
         }
     }
 }
@@ -891,7 +892,7 @@ where
 ///
 pub(super) fn indexed_indirect_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -941,10 +942,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "indexed_indirect_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -954,7 +955,7 @@ where
 ///
 pub(super) fn indexed_indirect_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -992,10 +993,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "indexed_indirect_addr_w".to_string(),
+            }),
         }
     }
 }
@@ -1008,7 +1009,7 @@ where
 ///
 pub(super) fn indirect_indexed_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -1054,10 +1055,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "indirect_indexed_addr_r".to_string(),
+            }),
         }
     }
 }
@@ -1067,7 +1068,7 @@ where
 ///
 pub(super) fn indirect_indexed_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -1123,10 +1124,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "indirect_indexed_addr_rmw".to_string(),
+            }),
         }
     }
 }
@@ -1136,7 +1137,7 @@ where
 ///
 pub(super) fn indirect_indexed_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
@@ -1180,10 +1181,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "indirect_indexed_addr_w".to_string(),
+            }),
         }
     }
 }
@@ -1196,7 +1197,7 @@ where
 ///
 pub(super) fn immediate_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
@@ -1207,10 +1208,10 @@ where
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "immediate_addr".to_string(),
+        }),
     }
 }
 
@@ -1222,7 +1223,7 @@ where
 ///
 pub(super) fn accumulator_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
@@ -1233,16 +1234,16 @@ where
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "accumulator_addr".to_string(),
+        }),
     }
 }
 
 pub(super) fn implied_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, &mut PPU, &mut Cartridge),
 {
@@ -1253,10 +1254,10 @@ where
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "implied_addr".to_string(),
+        }),
     }
 }
 
@@ -1268,7 +1269,7 @@ where
 ///
 pub(super) fn relative_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> bool,
 {
@@ -1311,10 +1312,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!(
-                "cpu.cycle_step outside of its expected range: {}",
-                cpu.cycle_step
-            )),
+            _ => Err(NESError::CycleStepOutOfBounds {
+                step: cpu.cycle_step,
+                op_type: "relative_addr".to_string(),
+            }),
         }
     }
 }

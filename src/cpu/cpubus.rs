@@ -2,9 +2,10 @@
  * Bus speciically to connect CPU components
  */
 
-use crate::ppu::PPU;
+use crate::{ppu::PPU, util::error::AccessType};
 
 use super::super::cartridge::Cartridge;
+use crate::util::error::NESError;
 
 #[derive(Debug)]
 pub struct CPUBus {
@@ -24,7 +25,7 @@ impl CPUBus {
         ppu: &mut PPU,
         cartridge: &mut Cartridge,
         address: u16,
-    ) -> Result<u8, String> {
+    ) -> Result<u8, NESError> {
         match address {
             // 2KB Internal VRAM is mirrored 4 times
             0x0000..=0x1FFF => Ok(self.vram[(address & 0x7FF) as usize]),
@@ -35,7 +36,10 @@ impl CPUBus {
             // Catridge reads (hold interrupt vectors too)
             0x6000..=0xFFFF => cartridge.cpu_read(address),
 
-            _ => Err(format!("Address {:#X} is outside of VRAM range", address)),
+            _ => Err(NESError::Unmapped {
+                address,
+                access_type: AccessType::CPURead,
+            }),
         }
     }
 
@@ -48,7 +52,7 @@ impl CPUBus {
         cartridge: &mut Cartridge,
         address: u16,
         value: u8,
-    ) -> Result<(), String> {
+    ) -> Result<(), NESError> {
         match address {
             // 2KB Internal VRAM is mirrored 4 times
             0x0000..=0x1FFF => {
@@ -65,8 +69,6 @@ impl CPUBus {
 
             // Writing to either ram or bank switching
             0x4000..=0xFFFF => cartridge.cpu_write(address, value),
-
-            _ => Err(format!("Address {:#X} is outside of VRAM range", address)),
         }
     }
 }

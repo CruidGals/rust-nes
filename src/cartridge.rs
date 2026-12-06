@@ -8,6 +8,7 @@ use mappers::Mapper;
 use mappers::choose_mapper;
 
 use crate::cartridge::NametableArrangement::{Horizontal, Vertical};
+use crate::util::error::NESError;
 
 // TODO: Keep this here, move it somewhere else later
 #[derive(Debug)]
@@ -26,20 +27,24 @@ pub struct Cartridge {
 }
 
 impl Cartridge {
-    pub fn new(rom: &[u8]) -> Result<Cartridge, String> {
+    pub fn new(rom: &[u8]) -> Result<Cartridge, NESError> {
         Self::from_ines(rom)
     }
 
     /// Loads a iNES compatible ROM into memory
-    pub fn from_ines(rom: &[u8]) -> Result<Self, String> {
+    pub fn from_ines(rom: &[u8]) -> Result<Self, NESError> {
         // Check for the minimum size of 16 bytes (must at least contain the iNES header)
         if rom.len() < 16 {
-            return Err(format!("ROM is not of minimum size: {} bytes", rom.len()));
+            return Err(NESError::Rom {
+                reason: format!("ROM is not of minimum size: {} bytes", rom.len()),
+            });
         }
 
         // Check if magic header is there
         if rom[..4] != *b"NES\x1A" {
-            return Err("ROM contains an invalid header (not $4E $45 $53 $1A)".to_string());
+            return Err(NESError::Rom {
+                reason: "ROM contains an invalid header (not $4E $45 $53 $1A)".to_string(),
+            });
         }
 
         // Decode flag 6
@@ -93,7 +98,7 @@ impl Cartridge {
         has_trainer: bool,
         ignore_mirroring: bool,
         mapper: u8,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, NESError> {
         let prg_banks = rom[4];
         let chr_banks = rom[5];
 
@@ -106,7 +111,7 @@ impl Cartridge {
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err("ROM is not of expected size. Check that the size matches what is defined in the header.".to_string());
+            return Err(NESError::Rom { reason: "ROM is not of expected size. Check that the size matches what is defined in the header.".to_string() });
         }
 
         // Extract ROM
@@ -159,7 +164,7 @@ impl Cartridge {
         has_trainer: bool,
         ignore_mirroring: bool,
         mapper: u8,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, NESError> {
         let prg_banks = rom[4];
         let chr_banks = rom[5];
 
@@ -176,7 +181,7 @@ impl Cartridge {
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err("ROM is not of expected size. Check that the size matches what is defined in the header.".to_string());
+            return Err(NESError::Rom { reason: "ROM is not of expected size. Check that the size matches what is defined in the header.".to_string() });
         }
 
         // Extract ROM
@@ -229,7 +234,7 @@ impl Cartridge {
         has_trainer: bool,
         ignore_mirroring: bool,
         mapper: u8,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, NESError> {
         // Get size for all banks
         let prg_rom_size: usize = if rom[9] & 0x0F == 0x0F {
             Cartridge::exponent_size(rom[4])?
@@ -269,7 +274,7 @@ impl Cartridge {
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err("ROM is not of expected size. Check that the size matches what is defined in the header.".to_string());
+            return Err(NESError::Rom { reason: "ROM is not of expected size. Check that the size matches what is defined in the header.".to_string() });
         }
 
         // Extract ROM
@@ -318,37 +323,38 @@ impl Cartridge {
     }
 
     /// Helper function to calculate exponent size for PRG_ROM and CHR_ROM in NES2.0
-    fn exponent_size(byte: u8) -> Result<usize, String> {
+    fn exponent_size(byte: u8) -> Result<usize, NESError> {
         let exponent = u32::from(byte >> 2);
         let multiplier: usize = usize::from(byte & 0x03) * 2 + 1;
-        let base = 1usize
-            .checked_shl(exponent)
-            .ok_or("ROM size exponent does not fit system usize.")?;
-        base.checked_mul(multiplier)
-            .ok_or("ROM size does not fit usize".to_string())
+        let base = 1usize.checked_shl(exponent).ok_or_else(|| NESError::Rom {
+            reason: "ROM size exponent does not fit system usize.".to_string(),
+        })?;
+        base.checked_mul(multiplier).ok_or_else(|| NESError::Rom {
+            reason: "ROM size does not fit usize".to_string(),
+        })
     }
 
     /// Saves the contents of the PRG and CHR ram
-    pub fn save_ram(&self) -> Result<(), String> {
+    pub fn save_ram(&self) -> Result<(), NESError> {
         todo!()
     }
 }
 
 // Split implementation to include the RW wrapper functions
 impl Cartridge {
-    pub fn cpu_read(&self, addr: u16) -> Result<u8, String> {
+    pub fn cpu_read(&self, addr: u16) -> Result<u8, NESError> {
         self.mapper.cpu_read(addr) // TODO
     }
 
-    pub fn cpu_write(&mut self, addr: u16, value: u8) -> Result<(), String> {
+    pub fn cpu_write(&mut self, addr: u16, value: u8) -> Result<(), NESError> {
         self.mapper.cpu_write(addr, value)
     }
 
-    pub fn ppu_read(&self, addr: u16) -> Result<u8, String> {
+    pub fn ppu_read(&self, addr: u16) -> Result<u8, NESError> {
         self.mapper.ppu_read(addr) // TODO
     }
 
-    pub fn ppu_write(&mut self, addr: u16, value: u8) -> Result<(), String> {
+    pub fn ppu_write(&mut self, addr: u16, value: u8) -> Result<(), NESError> {
         self.mapper.ppu_write(addr, value)
     }
 }
@@ -482,7 +488,7 @@ mod tests {
         let mut rom = ines_image(INES_MAGIC, 1, 1, 0, None, 0x22, 0x33);
         rom[8] = 2;
         let err = Cartridge::from_ines(&rom).unwrap_err();
-        assert!(err.contains("16384"), "{err}");
+        assert!(err.to_string().contains("16384"), "{err}");
     }
 
     #[test]
@@ -518,7 +524,7 @@ mod tests {
         // 0x21: low nibble in byte 6, high nibble in byte 7. Only mapper 0 is implemented.
         let rom = ines_image(INES_MAGIC, 1, 1, 0x21, None, 0x22, 0x33);
         let err = Cartridge::from_ines(&rom).unwrap_err();
-        assert!(err.contains("33"), "{err}");
+        assert!(err.to_string().contains("33"), "{err}");
     }
 
     #[test]
@@ -538,7 +544,7 @@ mod tests {
         // Low nibble from byte 6 is kept. 0x10 | junk high nibble must be mapper 1, not 65.
         rom[6] |= 0x10;
         let err = Cartridge::from_ines(&rom).unwrap_err();
-        assert_eq!(err, "Invalid mapper number: 1");
+        assert_eq!(err.to_string(), "Unimplemented mapper requested: 1");
     }
 
     #[test]
@@ -568,7 +574,7 @@ mod tests {
 
         rom[10] = 0x08;
         let err = Cartridge::from_ines(&rom).unwrap_err();
-        assert!(err.contains("16384"), "{err}");
+        assert!(err.to_string().contains("16384"), "{err}");
     }
 
     #[test]
@@ -600,7 +606,8 @@ mod tests {
             let err = Cartridge::from_ines(&rom).unwrap_err();
             let expected = usize::from(u8::MAX) * PRG_BANK_SIZE;
             assert!(
-                err.contains("PRG_ROM") && err.contains(&expected.to_string()),
+                err.to_string().contains("PRG_ROM")
+                    && err.to_string().contains(&expected.to_string()),
                 "{err}"
             );
         }
@@ -611,7 +618,8 @@ mod tests {
             let err = Cartridge::from_ines(&rom).unwrap_err();
             let expected = usize::from(u8::MAX) * CHR_BANK_SIZE;
             assert!(
-                err.contains("CHR_ROM") && err.contains(&expected.to_string()),
+                err.to_string().contains("CHR_ROM")
+                    && err.to_string().contains(&expected.to_string()),
                 "{err}"
             );
         }
@@ -627,7 +635,10 @@ mod tests {
             rom[5] = 0x34;
             rom[9] = 0xFF;
             let err = Cartridge::from_ines(&rom).unwrap_err();
-            assert!(err.contains("PRG_ROM") && err.contains("65536"), "{err}");
+            assert!(
+                err.to_string().contains("PRG_ROM") && err.to_string().contains("65536"),
+                "{err}"
+            );
         }
 
         // 16 KB PRG is 2^14, which NROM allows. 32 KB CHR is 2^15.
@@ -637,7 +648,10 @@ mod tests {
             rom[5] = 0x3C;
             rom[9] = 0xFF;
             let err = Cartridge::from_ines(&rom).unwrap_err();
-            assert!(err.contains("CHR_ROM") && err.contains("32768"), "{err}");
+            assert!(
+                err.to_string().contains("CHR_ROM") && err.to_string().contains("32768"),
+                "{err}"
+            );
         }
     }
 }

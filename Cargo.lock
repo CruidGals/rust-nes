@@ -2709,6 +2709,7 @@ dependencies = [
  "automod",
  "bitflags 2.13.2",
  "eframe",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

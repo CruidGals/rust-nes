@@ -2,6 +2,7 @@
  * Simulation of DMA circuitry
  */
 
+use crate::util::error::NESError;
 use crate::{cartridge::Cartridge, cpu::cpubus::CPUBus, ppu::PPU};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -36,21 +37,18 @@ impl DMA {
         cpu_bus: &mut CPUBus,
         ppu: &mut PPU,
         cartridge: &mut Cartridge,
-    ) -> Result<(), String> {
-        // Cannot run this function if not enabled
+    ) -> Result<(), NESError> {
         if !self.enabled {
-            return Err("Called DMA step when the DMA has not been scheduled.".to_string());
+            panic!("Called DMA step when the DMA has not been scheduled.");
         }
 
         let Some(dma_process) = self.curr_process else {
-            return Err(
-                "Called DMA step when the DMA does not have a scheduled process.".to_string(),
-            );
+            panic!("Called DMA step when the DMA does not have a scheduled process.");
         };
 
         match dma_process {
             DMAProcess::OAMDMA(high_byte) => self.step_oamdma(cpu_bus, ppu, cartridge, high_byte),
-            DMAProcess::DMCDMA => Err("DMCDMA not implemented.".to_string()),
+            DMAProcess::DMCDMA => Err(NESError::UnimplementedDMCDMA),
         }
     }
 }
@@ -73,7 +71,7 @@ impl DMA {
         ppu: &mut PPU,
         cartridge: &mut Cartridge,
         high_byte: u8,
-    ) -> Result<(), String> {
+    ) -> Result<(), NESError> {
         // Synchronization steps (wait until cycle count reaches 0)
         if self.cycle_count < 0 {
             self.cycle_count += 1;

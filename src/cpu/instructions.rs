@@ -6,6 +6,7 @@ use super::CPU;
  * Instructions for the MOS 6502 CPU
  */
 use super::StatusRegister;
+use crate::util::error::NESError;
 
 // ==================================================================
 // INSTRUCTIONS FOR THE MOS 6502 CPU
@@ -301,7 +302,7 @@ pub fn clv_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
 // These instructions don't have a template to go off of,
 // so these are the raw implementations
 
-pub fn pha_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn pha_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             cpu.read(ppu, cartridge, cpu.pc)?;
@@ -315,14 +316,14 @@ pub fn pha_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "pha_op".to_string(),
+        }),
     }
 }
 
-pub fn php_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn php_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             cpu.read(ppu, cartridge, cpu.pc)?;
@@ -337,14 +338,14 @@ pub fn php_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "php_op".to_string(),
+        }),
     }
 }
 
-pub fn pla_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn pla_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             cpu.read(ppu, cartridge, cpu.pc)?;
@@ -363,14 +364,14 @@ pub fn pla_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "pla_op".to_string(),
+        }),
     }
 }
 
-pub fn plp_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn plp_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             cpu.read(ppu, cartridge, cpu.pc)?;
@@ -394,10 +395,10 @@ pub fn plp_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "plp_op".to_string(),
+        }),
     }
 }
 
@@ -411,7 +412,7 @@ pub fn jmp_op_absolute(
     cpu: &mut CPU,
     ppu: &mut PPU,
     cartridge: &mut Cartridge,
-) -> Result<(), String> {
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
@@ -424,10 +425,10 @@ pub fn jmp_op_absolute(
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "jmp_op_absolute".to_string(),
+        }),
     }
 }
 
@@ -435,7 +436,7 @@ pub fn jmp_op_indirect(
     cpu: &mut CPU,
     ppu: &mut PPU,
     cartridge: &mut Cartridge,
-) -> Result<(), String> {
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
@@ -463,14 +464,14 @@ pub fn jmp_op_indirect(
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "jmp_op_indirect".to_string(),
+        }),
     }
 }
 
-pub fn jsr_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn jsr_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
@@ -506,14 +507,14 @@ pub fn jsr_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "jsr_op".to_string(),
+        }),
     }
 }
 
-pub fn rts_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn rts_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             // Dummy read
@@ -546,14 +547,14 @@ pub fn rts_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "rts_op".to_string(),
+        }),
     }
 }
 
-pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             // Dummy read
@@ -594,14 +595,14 @@ pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "rti_op".to_string(),
+        }),
     }
 }
 
-pub fn brk_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+pub fn brk_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             // Padding byte. PC moves past it, so it is part of the instruction.
@@ -646,10 +647,10 @@ pub fn brk_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!(
-            "cpu.cycle_step outside of its expected range: {}",
-            cpu.cycle_step
-        )),
+        _ => Err(NESError::CycleStepOutOfBounds {
+            step: cpu.cycle_step,
+            op_type: "brk_op".to_string(),
+        }),
     }
 }
 

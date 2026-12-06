@@ -1,3 +1,4 @@
+use super::error::NESError;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 
@@ -35,12 +36,11 @@ pub struct Logger {
 }
 
 impl Logger {
-    pub fn new() -> Result<Self, String> {
+    pub fn new() -> Result<Self, NESError> {
         let log_file = OpenOptions::new()
             .create(true)
             .append(true)
-            .open("logs/debug.log")
-            .map_err(|err| err.to_string())?;
+            .open("logs/debug.log")?;
 
         Ok(Self {
             cpu_state: CPUState::new(),
@@ -48,7 +48,7 @@ impl Logger {
         })
     }
 
-    pub fn log(&mut self) -> Result<(), String> {
+    pub fn log(&mut self) -> Result<(), NESError> {
         let byte_string = self
             .cpu_state
             .opcodes
@@ -68,8 +68,8 @@ impl Logger {
             self.cpu_state.cycle_count
         );
 
-        writeln!(self.log_file, "{message}").map_err(|err| err.to_string())?;
-        self.log_file.flush().map_err(|err| err.to_string())?;
+        writeln!(self.log_file, "{message}")?;
+        self.log_file.flush()?;
         Ok(())
     }
 

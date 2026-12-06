@@ -1,3 +1,4 @@
+use crate::util::error::NESError;
 pub mod cpubus;
 pub mod dma;
 pub mod instruction_template;
@@ -37,7 +38,7 @@ pub struct CPU {
     pub p: StatusRegister, /* Status register */
 
     /* Instruction specific */
-    curr_opcode: Option<fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>>, /* opcode that is being done (in function form) */
+    curr_opcode: Option<fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>>, /* opcode that is being done (in function form) */
     pub cycle_step: u8,            /* cycle that opcode is on */
     pub low_buffer: u8,            /* low read buffer when grabbing value */
     pub high_buffer: u8,           /* high read buffer when grabbing value */
@@ -56,7 +57,7 @@ pub struct CPU {
 }
 
 impl CPU {
-    pub fn new(cpu_bus: CPUBus, debug_mode: bool) -> Result<Self, String> {
+    pub fn new(cpu_bus: CPUBus, debug_mode: bool) -> Result<Self, NESError> {
         let logger = if debug_mode {
             Some(Logger::new()?)
         } else {
@@ -88,7 +89,7 @@ impl CPU {
         })
     }
 
-    pub fn tick(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), String> {
+    pub fn tick(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
         // TODO stub: Polling PPU's NMI wire, the moment it turns on rather than if its on or not
 
         if let Some(op) = self.curr_opcode {
@@ -98,7 +99,7 @@ impl CPU {
             self.cycle_count += 1;
         } else {
             let opcode = self.read(ppu, cartridge, self.pc)?;
-            self.curr_opcode = self.choose_opcode(opcode);
+            self.curr_opcode = self.choose_opcode(opcode)?;
             // Debug
             if let Some(logger) = &mut self.logger {
                 logger.reset_cpu_state(
@@ -128,24 +129,25 @@ impl CPU {
     fn choose_opcode(
         &mut self,
         opcode: u8,
-    ) -> Option<fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), String>> {
-        match opcode {
+    ) -> Result<Option<fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>>, NESError>
+    {
+        Ok(match opcode {
             0x00 => Some(instructions::brk_op),
             0x01 => Some(|cpu, ppu, cartridge| {
                 instruction_template::indexed_indirect_addr_r(instructions::ora_op)(
                     cpu, ppu, cartridge,
                 )
             }),
-            0x02 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x03 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x04 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x02 => return Err(NESError::IllegalOpcode(opcode)),
+            0x03 => return Err(NESError::IllegalOpcode(opcode)),
+            0x04 => return Err(NESError::IllegalOpcode(opcode)),
             0x05 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::ora_op)(cpu, ppu, cartridge)
             }),
             0x06 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_rmw(instructions::asl_op)(cpu, ppu, cartridge)
             }),
-            0x07 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x07 => return Err(NESError::IllegalOpcode(opcode)),
             0x08 => Some(instructions::php_op),
             0x09 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::ora_op)(cpu, ppu, cartridge)
@@ -153,15 +155,15 @@ impl CPU {
             0x0A => Some(|cpu, ppu, cartridge| {
                 instruction_template::accumulator_addr(instructions::asl_op)(cpu, ppu, cartridge)
             }),
-            0x0B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x0C => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x0B => return Err(NESError::IllegalOpcode(opcode)),
+            0x0C => return Err(NESError::IllegalOpcode(opcode)),
             0x0D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::ora_op)(cpu, ppu, cartridge)
             }),
             0x0E => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_rmw(instructions::asl_op)(cpu, ppu, cartridge)
             }),
-            0x0F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x0F => return Err(NESError::IllegalOpcode(opcode)),
             0x10 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::bpl_op)(cpu, ppu, cartridge)
             }),
@@ -170,9 +172,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x12 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x13 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x14 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x12 => return Err(NESError::IllegalOpcode(opcode)),
+            0x13 => return Err(NESError::IllegalOpcode(opcode)),
+            0x14 => return Err(NESError::IllegalOpcode(opcode)),
             0x15 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_r(instructions::ora_op)(
                     cpu, ppu, cartridge,
@@ -183,7 +185,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x17 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x17 => return Err(NESError::IllegalOpcode(opcode)),
             0x18 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::clc_op)(cpu, ppu, cartridge)
             }),
@@ -192,9 +194,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x1A => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x1B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x1C => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x1A => return Err(NESError::IllegalOpcode(opcode)),
+            0x1B => return Err(NESError::IllegalOpcode(opcode)),
+            0x1C => return Err(NESError::IllegalOpcode(opcode)),
             0x1D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_r(instructions::ora_op)(
                     cpu, ppu, cartridge,
@@ -205,15 +207,15 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x1F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x1F => return Err(NESError::IllegalOpcode(opcode)),
             0x20 => Some(instructions::jsr_op),
             0x21 => Some(|cpu, ppu, cartridge| {
                 instruction_template::indexed_indirect_addr_r(instructions::and_op)(
                     cpu, ppu, cartridge,
                 )
             }),
-            0x22 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x23 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x22 => return Err(NESError::IllegalOpcode(opcode)),
+            0x23 => return Err(NESError::IllegalOpcode(opcode)),
             0x24 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::bit_op)(cpu, ppu, cartridge)
             }),
@@ -223,7 +225,7 @@ impl CPU {
             0x26 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_rmw(instructions::rol_op)(cpu, ppu, cartridge)
             }),
-            0x27 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x27 => return Err(NESError::IllegalOpcode(opcode)),
             0x28 => Some(instructions::plp_op),
             0x29 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::and_op)(cpu, ppu, cartridge)
@@ -231,7 +233,7 @@ impl CPU {
             0x2A => Some(|cpu, ppu, cartridge| {
                 instruction_template::accumulator_addr(instructions::rol_op)(cpu, ppu, cartridge)
             }),
-            0x2B => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x2B => return Err(NESError::IllegalOpcode(opcode)),
             0x2C => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::bit_op)(cpu, ppu, cartridge)
             }),
@@ -241,7 +243,7 @@ impl CPU {
             0x2E => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_rmw(instructions::rol_op)(cpu, ppu, cartridge)
             }),
-            0x2F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x2F => return Err(NESError::IllegalOpcode(opcode)),
             0x30 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::bmi_op)(cpu, ppu, cartridge)
             }),
@@ -250,9 +252,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x32 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x33 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x34 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x32 => return Err(NESError::IllegalOpcode(opcode)),
+            0x33 => return Err(NESError::IllegalOpcode(opcode)),
+            0x34 => return Err(NESError::IllegalOpcode(opcode)),
             0x35 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_r(instructions::and_op)(
                     cpu, ppu, cartridge,
@@ -263,7 +265,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x37 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x37 => return Err(NESError::IllegalOpcode(opcode)),
             0x38 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::sec_op)(cpu, ppu, cartridge)
             }),
@@ -272,9 +274,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x3A => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x3B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x3C => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x3A => return Err(NESError::IllegalOpcode(opcode)),
+            0x3B => return Err(NESError::IllegalOpcode(opcode)),
+            0x3C => return Err(NESError::IllegalOpcode(opcode)),
             0x3D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_r(instructions::and_op)(
                     cpu, ppu, cartridge,
@@ -285,23 +287,23 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x3F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x3F => return Err(NESError::IllegalOpcode(opcode)),
             0x40 => Some(instructions::rti_op),
             0x41 => Some(|cpu, ppu, cartridge| {
                 instruction_template::indexed_indirect_addr_r(instructions::eor_op)(
                     cpu, ppu, cartridge,
                 )
             }),
-            0x42 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x43 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x44 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x42 => return Err(NESError::IllegalOpcode(opcode)),
+            0x43 => return Err(NESError::IllegalOpcode(opcode)),
+            0x44 => return Err(NESError::IllegalOpcode(opcode)),
             0x45 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::eor_op)(cpu, ppu, cartridge)
             }),
             0x46 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_rmw(instructions::lsr_op)(cpu, ppu, cartridge)
             }),
-            0x47 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x47 => return Err(NESError::IllegalOpcode(opcode)),
             0x48 => Some(instructions::pha_op),
             0x49 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::eor_op)(cpu, ppu, cartridge)
@@ -309,7 +311,7 @@ impl CPU {
             0x4A => Some(|cpu, ppu, cartridge| {
                 instruction_template::accumulator_addr(instructions::lsr_op)(cpu, ppu, cartridge)
             }),
-            0x4B => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x4B => return Err(NESError::IllegalOpcode(opcode)),
             0x4C => Some(instructions::jmp_op_absolute),
             0x4D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::eor_op)(cpu, ppu, cartridge)
@@ -317,7 +319,7 @@ impl CPU {
             0x4E => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_rmw(instructions::lsr_op)(cpu, ppu, cartridge)
             }),
-            0x4F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x4F => return Err(NESError::IllegalOpcode(opcode)),
             0x50 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::bvc_op)(cpu, ppu, cartridge)
             }),
@@ -326,9 +328,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x52 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x53 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x54 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x52 => return Err(NESError::IllegalOpcode(opcode)),
+            0x53 => return Err(NESError::IllegalOpcode(opcode)),
+            0x54 => return Err(NESError::IllegalOpcode(opcode)),
             0x55 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_r(instructions::eor_op)(
                     cpu, ppu, cartridge,
@@ -339,7 +341,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x57 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x57 => return Err(NESError::IllegalOpcode(opcode)),
             0x58 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::cli_op)(cpu, ppu, cartridge)
             }),
@@ -348,9 +350,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x5A => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x5B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x5C => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x5A => return Err(NESError::IllegalOpcode(opcode)),
+            0x5B => return Err(NESError::IllegalOpcode(opcode)),
+            0x5C => return Err(NESError::IllegalOpcode(opcode)),
             0x5D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_r(instructions::eor_op)(
                     cpu, ppu, cartridge,
@@ -361,23 +363,23 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x5F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x5F => return Err(NESError::IllegalOpcode(opcode)),
             0x60 => Some(instructions::rts_op),
             0x61 => Some(|cpu, ppu, cartridge| {
                 instruction_template::indexed_indirect_addr_r(instructions::adc_op)(
                     cpu, ppu, cartridge,
                 )
             }),
-            0x62 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x63 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x64 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x62 => return Err(NESError::IllegalOpcode(opcode)),
+            0x63 => return Err(NESError::IllegalOpcode(opcode)),
+            0x64 => return Err(NESError::IllegalOpcode(opcode)),
             0x65 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::adc_op)(cpu, ppu, cartridge)
             }),
             0x66 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_rmw(instructions::ror_op)(cpu, ppu, cartridge)
             }),
-            0x67 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x67 => return Err(NESError::IllegalOpcode(opcode)),
             0x68 => Some(instructions::pla_op),
             0x69 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::adc_op)(cpu, ppu, cartridge)
@@ -385,7 +387,7 @@ impl CPU {
             0x6A => Some(|cpu, ppu, cartridge| {
                 instruction_template::accumulator_addr(instructions::ror_op)(cpu, ppu, cartridge)
             }),
-            0x6B => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x6B => return Err(NESError::IllegalOpcode(opcode)),
             0x6C => Some(instructions::jmp_op_indirect),
             0x6D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::adc_op)(cpu, ppu, cartridge)
@@ -393,7 +395,7 @@ impl CPU {
             0x6E => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_rmw(instructions::ror_op)(cpu, ppu, cartridge)
             }),
-            0x6F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x6F => return Err(NESError::IllegalOpcode(opcode)),
             0x70 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::bvs_op)(cpu, ppu, cartridge)
             }),
@@ -402,9 +404,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x72 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x73 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x74 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x72 => return Err(NESError::IllegalOpcode(opcode)),
+            0x73 => return Err(NESError::IllegalOpcode(opcode)),
+            0x74 => return Err(NESError::IllegalOpcode(opcode)),
             0x75 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_r(instructions::adc_op)(
                     cpu, ppu, cartridge,
@@ -415,7 +417,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x77 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x77 => return Err(NESError::IllegalOpcode(opcode)),
             0x78 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::sei_op)(cpu, ppu, cartridge)
             }),
@@ -424,9 +426,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x7A => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x7B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x7C => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x7A => return Err(NESError::IllegalOpcode(opcode)),
+            0x7B => return Err(NESError::IllegalOpcode(opcode)),
+            0x7C => return Err(NESError::IllegalOpcode(opcode)),
             0x7D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_r(instructions::adc_op)(
                     cpu, ppu, cartridge,
@@ -437,15 +439,15 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x7F => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x80 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x7F => return Err(NESError::IllegalOpcode(opcode)),
+            0x80 => return Err(NESError::IllegalOpcode(opcode)),
             0x81 => Some(|cpu, ppu, cartridge| {
                 instruction_template::indexed_indirect_addr_w(instructions::sta_op)(
                     cpu, ppu, cartridge,
                 )
             }),
-            0x82 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x83 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x82 => return Err(NESError::IllegalOpcode(opcode)),
+            0x83 => return Err(NESError::IllegalOpcode(opcode)),
             0x84 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_w(instructions::sty_op)(cpu, ppu, cartridge)
             }),
@@ -455,15 +457,15 @@ impl CPU {
             0x86 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_w(instructions::stx_op)(cpu, ppu, cartridge)
             }),
-            0x87 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x87 => return Err(NESError::IllegalOpcode(opcode)),
             0x88 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::dey_op)(cpu, ppu, cartridge)
             }),
-            0x89 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x89 => return Err(NESError::IllegalOpcode(opcode)),
             0x8A => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::txa_op)(cpu, ppu, cartridge)
             }),
-            0x8B => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x8B => return Err(NESError::IllegalOpcode(opcode)),
             0x8C => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_w(instructions::sty_op)(cpu, ppu, cartridge)
             }),
@@ -473,7 +475,7 @@ impl CPU {
             0x8E => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_w(instructions::stx_op)(cpu, ppu, cartridge)
             }),
-            0x8F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x8F => return Err(NESError::IllegalOpcode(opcode)),
             0x90 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::bcc_op)(cpu, ppu, cartridge)
             }),
@@ -482,8 +484,8 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x92 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x93 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x92 => return Err(NESError::IllegalOpcode(opcode)),
+            0x93 => return Err(NESError::IllegalOpcode(opcode)),
             0x94 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_w(instructions::sty_op)(
                     cpu, ppu, cartridge,
@@ -499,7 +501,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0x97 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x97 => return Err(NESError::IllegalOpcode(opcode)),
             0x98 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::tya_op)(cpu, ppu, cartridge)
             }),
@@ -511,15 +513,15 @@ impl CPU {
             0x9A => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::txs_op)(cpu, ppu, cartridge)
             }),
-            0x9B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x9C => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x9B => return Err(NESError::IllegalOpcode(opcode)),
+            0x9C => return Err(NESError::IllegalOpcode(opcode)),
             0x9D => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_w(instructions::sta_op)(
                     cpu, ppu, cartridge,
                 )
             }),
-            0x9E => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x9F => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0x9E => return Err(NESError::IllegalOpcode(opcode)),
+            0x9F => return Err(NESError::IllegalOpcode(opcode)),
             0xA0 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::ldy_op)(cpu, ppu, cartridge)
             }),
@@ -531,7 +533,7 @@ impl CPU {
             0xA2 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::ldx_op)(cpu, ppu, cartridge)
             }),
-            0xA3 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xA3 => return Err(NESError::IllegalOpcode(opcode)),
             0xA4 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::ldy_op)(cpu, ppu, cartridge)
             }),
@@ -541,7 +543,7 @@ impl CPU {
             0xA6 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::ldx_op)(cpu, ppu, cartridge)
             }),
-            0xA7 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xA7 => return Err(NESError::IllegalOpcode(opcode)),
             0xA8 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::tay_op)(cpu, ppu, cartridge)
             }),
@@ -551,7 +553,7 @@ impl CPU {
             0xAA => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::tax_op)(cpu, ppu, cartridge)
             }),
-            0xAB => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xAB => return Err(NESError::IllegalOpcode(opcode)),
             0xAC => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::ldy_op)(cpu, ppu, cartridge)
             }),
@@ -561,7 +563,7 @@ impl CPU {
             0xAE => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::ldx_op)(cpu, ppu, cartridge)
             }),
-            0xAF => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xAF => return Err(NESError::IllegalOpcode(opcode)),
             0xB0 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::bcs_op)(cpu, ppu, cartridge)
             }),
@@ -570,8 +572,8 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xB2 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xB3 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xB2 => return Err(NESError::IllegalOpcode(opcode)),
+            0xB3 => return Err(NESError::IllegalOpcode(opcode)),
             0xB4 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_r(instructions::ldy_op)(
                     cpu, ppu, cartridge,
@@ -587,7 +589,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xB7 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xB7 => return Err(NESError::IllegalOpcode(opcode)),
             0xB8 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::clv_op)(cpu, ppu, cartridge)
             }),
@@ -599,7 +601,7 @@ impl CPU {
             0xBA => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::tsx_op)(cpu, ppu, cartridge)
             }),
-            0xBB => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xBB => return Err(NESError::IllegalOpcode(opcode)),
             0xBC => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_r(instructions::ldy_op)(
                     cpu, ppu, cartridge,
@@ -615,7 +617,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xBF => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xBF => return Err(NESError::IllegalOpcode(opcode)),
             0xC0 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::cpy_op)(cpu, ppu, cartridge)
             }),
@@ -624,8 +626,8 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xC2 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xC3 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xC2 => return Err(NESError::IllegalOpcode(opcode)),
+            0xC3 => return Err(NESError::IllegalOpcode(opcode)),
             0xC4 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::cpy_op)(cpu, ppu, cartridge)
             }),
@@ -635,7 +637,7 @@ impl CPU {
             0xC6 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_rmw(instructions::dec_op)(cpu, ppu, cartridge)
             }),
-            0xC7 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xC7 => return Err(NESError::IllegalOpcode(opcode)),
             0xC8 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::iny_op)(cpu, ppu, cartridge)
             }),
@@ -645,7 +647,7 @@ impl CPU {
             0xCA => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::dex_op)(cpu, ppu, cartridge)
             }),
-            0xCB => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xCB => return Err(NESError::IllegalOpcode(opcode)),
             0xCC => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::cpy_op)(cpu, ppu, cartridge)
             }),
@@ -655,7 +657,7 @@ impl CPU {
             0xCE => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_rmw(instructions::dec_op)(cpu, ppu, cartridge)
             }),
-            0xCF => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xCF => return Err(NESError::IllegalOpcode(opcode)),
             0xD0 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::bne_op)(cpu, ppu, cartridge)
             }),
@@ -664,9 +666,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xD2 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xD3 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xD4 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xD2 => return Err(NESError::IllegalOpcode(opcode)),
+            0xD3 => return Err(NESError::IllegalOpcode(opcode)),
+            0xD4 => return Err(NESError::IllegalOpcode(opcode)),
             0xD5 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_r(instructions::cmp_op)(
                     cpu, ppu, cartridge,
@@ -677,7 +679,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xD7 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xD7 => return Err(NESError::IllegalOpcode(opcode)),
             0xD8 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::cld_op)(cpu, ppu, cartridge)
             }),
@@ -686,9 +688,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xDA => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xDB => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xDC => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xDA => return Err(NESError::IllegalOpcode(opcode)),
+            0xDB => return Err(NESError::IllegalOpcode(opcode)),
+            0xDC => return Err(NESError::IllegalOpcode(opcode)),
             0xDD => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_r(instructions::cmp_op)(
                     cpu, ppu, cartridge,
@@ -699,7 +701,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xDF => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xDF => return Err(NESError::IllegalOpcode(opcode)),
             0xE0 => Some(|cpu, ppu, cartridge| {
                 instruction_template::immediate_addr(instructions::cpx_op)(cpu, ppu, cartridge)
             }),
@@ -708,8 +710,8 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xE2 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xE3 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xE2 => return Err(NESError::IllegalOpcode(opcode)),
+            0xE3 => return Err(NESError::IllegalOpcode(opcode)),
             0xE4 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_r(instructions::cpx_op)(cpu, ppu, cartridge)
             }),
@@ -719,7 +721,7 @@ impl CPU {
             0xE6 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_addr_rmw(instructions::inc_op)(cpu, ppu, cartridge)
             }),
-            0xE7 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xE7 => return Err(NESError::IllegalOpcode(opcode)),
             0xE8 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::inx_op)(cpu, ppu, cartridge)
             }),
@@ -729,7 +731,7 @@ impl CPU {
             0xEA => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::nop_op)(cpu, ppu, cartridge)
             }),
-            0xEB => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xEB => return Err(NESError::IllegalOpcode(opcode)),
             0xEC => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_r(instructions::cpx_op)(cpu, ppu, cartridge)
             }),
@@ -739,7 +741,7 @@ impl CPU {
             0xEE => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_addr_rmw(instructions::inc_op)(cpu, ppu, cartridge)
             }),
-            0xEF => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xEF => return Err(NESError::IllegalOpcode(opcode)),
             0xF0 => Some(|cpu, ppu, cartridge| {
                 instruction_template::relative_addr(instructions::beq_op)(cpu, ppu, cartridge)
             }),
@@ -748,9 +750,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xF2 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xF3 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xF4 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xF2 => return Err(NESError::IllegalOpcode(opcode)),
+            0xF3 => return Err(NESError::IllegalOpcode(opcode)),
+            0xF4 => return Err(NESError::IllegalOpcode(opcode)),
             0xF5 => Some(|cpu, ppu, cartridge| {
                 instruction_template::zero_page_indexed_x_addr_r(instructions::sbc_op)(
                     cpu, ppu, cartridge,
@@ -761,7 +763,7 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xF7 => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xF7 => return Err(NESError::IllegalOpcode(opcode)),
             0xF8 => Some(|cpu, ppu, cartridge| {
                 instruction_template::implied_addr(instructions::sed_op)(cpu, ppu, cartridge)
             }),
@@ -770,9 +772,9 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xFA => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xFB => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xFC => todo!("Unimplemented opcode: {:#04X}", opcode),
+            0xFA => return Err(NESError::IllegalOpcode(opcode)),
+            0xFB => return Err(NESError::IllegalOpcode(opcode)),
+            0xFC => return Err(NESError::IllegalOpcode(opcode)),
             0xFD => Some(|cpu, ppu, cartridge| {
                 instruction_template::absolute_indexed_x_addr_r(instructions::sbc_op)(
                     cpu, ppu, cartridge,
@@ -783,8 +785,8 @@ impl CPU {
                     cpu, ppu, cartridge,
                 )
             }),
-            0xFF => todo!("Unimplemented opcode: {:#04X}", opcode),
-        }
+            0xFF => return Err(NESError::IllegalOpcode(opcode)),
+        })
     }
 }
 
@@ -803,7 +805,7 @@ impl CPU {
     /// current opcode being ran and the cycle step counter. Resets
     /// all necessary buffers.
     ///
-    pub fn finish_instruction(&mut self) -> Result<(), String> {
+    pub fn finish_instruction(&mut self) -> Result<(), NESError> {
         self.curr_opcode = None;
         self.cycle_step = 1;
         self.low_buffer = 0;
@@ -860,10 +862,8 @@ impl CPU {
         ppu: &mut PPU,
         cartridge: &mut Cartridge,
         address: u16,
-    ) -> Result<u8, String> {
-        self.bus
-            .read(ppu, cartridge, address)
-            .map_err(|err| format!("Error reading from CPU VRAM at {address:#06X}: {err}"))
+    ) -> Result<u8, NESError> {
+        self.bus.read(ppu, cartridge, address)
     }
 
     pub fn write(
@@ -872,20 +872,18 @@ impl CPU {
         cartridge: &mut Cartridge,
         address: u16,
         value: u8,
-    ) -> Result<(), String> {
+    ) -> Result<(), NESError> {
         // Intercept OAMDMA writes
         if address == 0x4014 {
             self.dma.begin_oamdma(self.cycle_count, value);
             return Ok(());
         }
 
-        self.bus
-            .write(ppu, cartridge, address, value)
-            .map_err(|err| format!("Error writing to CPU VRAM at {address:#06X}: {err}"))
+        self.bus.write(ppu, cartridge, address, value)
     }
 
     /// Fetches the byte at current program counter, and increments program counter
-    pub fn fetch(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<u8, String> {
+    pub fn fetch(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<u8, NESError> {
         let byte = self.read(ppu, cartridge, self.pc)?;
         if let Some(logger) = &mut self.logger {
             logger.add_opcode(byte);

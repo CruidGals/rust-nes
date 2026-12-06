@@ -5,6 +5,7 @@ pub mod rendering;
 pub mod sprite_eval;
 pub mod sprite_rendering_unit;
 
+use crate::util::error::{AccessType, NESError};
 use crate::{
     cartridge::Cartridge,
     ppu::{
@@ -135,7 +136,7 @@ impl PPU {
     }
 
     /// Performs a "tick", meaning take a PPU cycle.
-    pub fn tick(&mut self, cartridge: &mut Cartridge) -> Result<(), String> {
+    pub fn tick(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
         let rendering = self
             .ppumask
             .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
@@ -278,10 +279,8 @@ impl PPU {
 }
 
 impl PPU {
-    pub fn read(&self, cartridge: &mut Cartridge, address: u16) -> Result<u8, String> {
-        self.bus
-            .read(cartridge, address)
-            .map_err(|err| format!("Error reading from PPU VRAM at {address:#06X}: {err}"))
+    pub fn read(&self, cartridge: &mut Cartridge, address: u16) -> Result<u8, NESError> {
+        self.bus.read(cartridge, address)
     }
 
     pub fn write(
@@ -289,10 +288,8 @@ impl PPU {
         cartridge: &mut Cartridge,
         address: u16,
         value: u8,
-    ) -> Result<(), String> {
-        self.bus
-            .write(cartridge, address, value)
-            .map_err(|err| format!("Error writing to PPU VRAM at {address:#06X}: {err}"))
+    ) -> Result<(), NESError> {
+        self.bus.write(cartridge, address, value)
     }
 
     // CPU-specific memory-mapped IO functions
@@ -305,7 +302,7 @@ impl PPU {
         &mut self,
         cartridge: &mut Cartridge,
         address: u16,
-    ) -> Result<u8, String> {
+    ) -> Result<u8, NESError> {
         match address {
             // PPUSTATUS
             0x2002 => {
@@ -353,10 +350,10 @@ impl PPU {
             // All other MMIO read calls just returns whatever was left last
             // in the data bus
             0x2000..=0x2007 => Ok(self.data_bus),
-            _ => Err(format!(
-                "Address is not a valid memory-mapped address: {:04X}",
-                address
-            )),
+            _ => Err(NESError::Unmapped {
+                address,
+                access_type: AccessType::PPUMMIORead,
+            }),
         }
     }
 
@@ -365,7 +362,7 @@ impl PPU {
         cartridge: &mut Cartridge,
         address: u16,
         value: u8,
-    ) -> Result<(), String> {
+    ) -> Result<(), NESError> {
         match address {
             // PPUCTRL
             0x2000 => {
@@ -381,8 +378,7 @@ impl PPU {
 
             // PPUMASK
             0x2001 => {
-                self.ppumask =
-                    PPUMASK::from_bits(value).expect("Value written to PPUMASK is invalid.");
+                self.ppumask = PPUMASK::from_bits_truncate(value);
                 self.data_bus = value;
                 Ok(())
             }
@@ -484,10 +480,10 @@ impl PPU {
                 self.data_bus = value;
                 Ok(())
             }
-            _ => Err(format!(
-                "Address is not a valid memory-mapped address: {:04X}",
-                address
-            )),
+            _ => Err(NESError::Unmapped {
+                address,
+                access_type: AccessType::PPUMMIOWrite,
+            }),
         }
     }
 }

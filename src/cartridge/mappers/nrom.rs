@@ -4,6 +4,8 @@
 
 use super::Mapper;
 use super::check_size;
+use crate::util::error::AccessType;
+use crate::util::error::NESError;
 
 /// Size of the PRG_ROM for NROM. This is either 16K or 32K,
 /// for simplicity sake we set it to the max that it can be.
@@ -24,7 +26,7 @@ pub struct NROM {
 }
 
 impl NROM {
-    pub fn new(prg_rom: Vec<u8>, chr_rom: Vec<u8>, prg_ram: Vec<u8>, trainer_data: Option<Vec<u8>>) -> Result<NROM, String> {
+    pub fn new(prg_rom: Vec<u8>, chr_rom: Vec<u8>, prg_ram: Vec<u8>, trainer_data: Option<Vec<u8>>) -> Result<NROM, NESError> {
         check_size("PRG_ROM", prg_rom.len(), PRG_ROM_MAX_SIZE)?;
         check_size("PRG_RAM", prg_ram.len(), PRG_RAM_MAX_SIZE)?;
         check_size("CHR_ROM", chr_rom.len(), CHR_ROM_MAX_SIZE)?;
@@ -33,7 +35,12 @@ impl NROM {
         let mut prg_ram = prg_ram;
         if let Some(data) = trainer_data {
             if prg_ram.len() < 0x1200 {
-                return Err(format!("PRG_RAM size is not large enough to carry trainer data: size is {} bytes.", prg_ram.len()));
+                return Err(NESError::BankLimit {
+                    reason: format!(
+                        "PRG_RAM size is not large enough to carry trainer data: size is {} bytes.",
+                        prg_ram.len()
+                    ),
+                });
             }
             prg_ram[0x1000..0x1200].copy_from_slice(&data);
         }
@@ -47,25 +54,46 @@ impl NROM {
 }
 
 impl Mapper for NROM {
-    fn cpu_read(&self, addr: u16) -> Result<u8, String> {
+    fn cpu_read(&self, addr: u16) -> Result<u8, NESError> {
         // Must handle memory mirroring
         match addr {
             0x6000..=0x7FFF => {
+                if self.prg_ram.is_empty() {
+                    return Err(NESError::Unmapped {
+                        address: addr,
+                        access_type: AccessType::CPURead,
+                    });
+                }
                 let offset = (addr - 0x6000) as usize % self.prg_ram.len();
                 Ok(self.prg_ram[offset])
             },
             0x8000..=0xFFFF => {
+                if self.prg_rom.is_empty() {
+                    return Err(NESError::Unmapped {
+                        address: addr,
+                        access_type: AccessType::CPURead,
+                    });
+                }
                 let offset = (addr - 0x8000) as usize % self.prg_rom.len();
                 Ok(self.prg_rom[offset])
             },
-            _ => Err(format!("Memory address is out of bounds for CPU: {addr}"))
+            _ => Err(NESError::Unmapped {
+                address: addr,
+                access_type: AccessType::CPURead,
+            })
         }
     }
 
-    fn cpu_write(&mut self, addr: u16, value: u8) -> Result<(), String> {
+    fn cpu_write(&mut self, addr: u16, value: u8) -> Result<(), NESError> {
         // Write to PRG_RAM. Anything else is a no-op.
         match addr {
             0x6000..=0x7FFF => {
+                if self.prg_ram.is_empty() {
+                    return Err(NESError::Unmapped {
+                        address: addr,
+                        access_type: AccessType::CPUWrite,
+                    });
+                }
                 let offset = (addr - 0x6000) as usize % self.prg_ram.len();
                 self.prg_ram[offset] = value;
                 Ok(())
@@ -74,14 +102,22 @@ impl Mapper for NROM {
         }
     }
 
-    fn ppu_read(&self, addr: u16) -> Result<u8, String> {
+    fn ppu_read(&self, addr: u16) -> Result<u8, NESError> {
         match addr {
-            0x0000..=0x1FFF => Ok(self.chr_rom[addr as usize]),
-            _ => Err(format!("Memory address is out of bounds for PPU: {addr}"))
+            0x0000..=0x1FFF => self.chr_rom.get(addr as usize).copied().ok_or_else(|| {
+                NESError::Unmapped {
+                    address: addr,
+                    access_type: AccessType::PPURead,
+                }
+            }),
+            _ => Err(NESError::Unmapped {
+                address: addr,
+                access_type: AccessType::PPURead,
+            })
         }
     }
 
-    fn ppu_write(&mut self, _addr: u16, _value: u8) -> Result<(), String> {
+    fn ppu_write(&mut self, _addr: u16, _value: u8) -> Result<(), NESError> {
         // Function is inherently a no-op because there is no bank switching or CHR RAM
         Ok(())
     }
@@ -100,7 +136,7 @@ mod tests {
         )
     }
 
-    fn new_nrom(prg_rom_size: usize, prg_ram_size: usize, chr_rom_size: usize) -> Result<NROM, String> {
+    fn new_nrom(prg_rom_size: usize, prg_ram_size: usize, chr_rom_size: usize) -> Result<NROM, NESError> {
         let (prg_rom, prg_ram, chr_rom) = garbage_banks(prg_rom_size, prg_ram_size, chr_rom_size);
         NROM::new(prg_rom, chr_rom, prg_ram, None)
     }
