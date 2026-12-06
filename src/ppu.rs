@@ -404,7 +404,7 @@ impl PPU {
                     .ppumask
                     .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
 
-                if rendering && (0..240 | 261).contains(&self.scanline) {
+                if rendering && ((0..240).contains(&self.scanline) || self.scanline == 261) {
                     let mut high_bits = (self.oamaddr & !0x03) >> 6;
                     high_bits = (high_bits + 1) & 0x3F;
                     self.oamaddr = (high_bits << 2) | (self.oamaddr & 0x03);
@@ -480,7 +480,7 @@ impl PPU {
 
             // All other MMIO read calls fills the data bus with with whatever
             // value was passed in
-            0x2000..=0x2007 => {
+            0x2002 => {
                 self.data_bus = value;
                 Ok(())
             }
