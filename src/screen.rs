@@ -10,7 +10,6 @@ use eframe::{
     },
 };
 
-
 const FRAME_RATE: f64 = 60.0;
 
 pub fn run_gui() -> eframe::Result<()> {

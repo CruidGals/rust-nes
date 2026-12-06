@@ -155,12 +155,13 @@ fn priority_multiplexer(bg_data: u8, sprite_data: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cartridge;
     use crate::cpu::test_cartridge;
     use crate::ppu::ppubus::PPUBus;
     use crate::ppu::sprite_rendering_unit::SpriteRenderingUnit;
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge()))
+        PPU::new(PPUBus::new())
     }
 
     /// Puts a single opaque background pixel (pattern 1, palette 0) on fine X 0.
@@ -211,6 +212,7 @@ mod tests {
 
     #[test]
     fn determine_pixel_returns_the_visible_pixel() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
         load_background_pixel(&mut ppu);
         ppu.dot = 9;
@@ -233,7 +235,7 @@ mod tests {
         ppu.dot = 9;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0x00, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x11);
-        assert_eq!(ppu.memory_mapped_read(0x2002).unwrap(), 0xE0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xE0);
 
         let mut ppu = new_ppu();
         load_background_pixel(&mut ppu);
@@ -241,14 +243,14 @@ mod tests {
         ppu.dot = 9;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0b100, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x01);
-        assert_eq!(ppu.memory_mapped_read(0x2002).unwrap(), 0xE0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xE0);
 
         let mut ppu = new_ppu();
         ppu.ppumask = PPUMASK::SPRITE_RENDERING;
         ppu.dot = 1;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0x00, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x00);
-        assert_eq!(ppu.memory_mapped_read(0x2002).unwrap(), 0xA0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xA0);
 
         let mut ppu = new_ppu();
         load_background_pixel(&mut ppu);
@@ -256,6 +258,6 @@ mod tests {
         ppu.dot = 256;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0x00, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x11);
-        assert_eq!(ppu.memory_mapped_read(0x2002).unwrap(), 0xA0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xA0);
     }
 }

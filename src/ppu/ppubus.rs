@@ -3,7 +3,6 @@
  */
 
 use crate::cartridge::{Cartridge, NametableArrangement};
-use std::{cell::RefCell, rc::Rc};
 
 #[derive(Debug)]
 pub struct PPUBus {
@@ -11,30 +10,28 @@ pub struct PPUBus {
     palette_ram: [u8; 256],  // 256 bytes internal ram to store palette
     oam: [u8; 256],          // 256 bytes (64 sprites * 4 bytes)
     secondary_oam: [u8; 32], // 32 bytes (8 sprites * 4 bytes)
-    cartridge: Rc<RefCell<Cartridge>>,
 }
 
 impl PPUBus {
-    pub fn new(cartridge: Rc<RefCell<Cartridge>>) -> Self {
+    pub fn new() -> Self {
         Self {
             vram: [0; 2048],
             palette_ram: [0; 256],
             oam: [0; 256],
             secondary_oam: [0xFF; 32],
-            cartridge,
         }
     }
 
     ///
     /// Read from PPU vram or cartridge
     ///
-    pub fn read(&self, address: u16) -> Result<u8, String> {
+    pub fn read(&self, cartridge: &mut Cartridge, address: u16) -> Result<u8, String> {
         match address {
             // Catridge read to pattern table
-            0x0000..=0x1FFF => self.cartridge.borrow().ppu_read(address),
+            0x0000..=0x1FFF => cartridge.ppu_read(address),
 
             // Nametable + attribute table read (mirrored)
-            0x2000..=0x3EFF => Ok(self.vram[self.nametable_mirroring(address) as usize]),
+            0x2000..=0x3EFF => Ok(self.vram[self.nametable_mirroring(cartridge, address) as usize]),
 
             // Internal PPU ram reads
             0x3F00..=0x3FFF => {
@@ -57,14 +54,19 @@ impl PPUBus {
     ///
     /// Write to PPU palette ram or vram
     ///
-    pub fn write(&mut self, address: u16, value: u8) -> Result<(), String> {
+    pub fn write(
+        &mut self,
+        cartridge: &mut Cartridge,
+        address: u16,
+        value: u8,
+    ) -> Result<(), String> {
         match address {
             // Catridge writes (probably no-op but its dealt with at mapper level)
-            0x0000..=0x1FFF => self.cartridge.borrow_mut().ppu_write(address, value),
+            0x0000..=0x1FFF => cartridge.ppu_write(address, value),
 
             // Nametable + attribute table read (mirrored)
             0x2000..=0x3EFF => {
-                self.vram[self.nametable_mirroring(address) as usize] = value;
+                self.vram[self.nametable_mirroring(cartridge, address) as usize] = value;
                 Ok(())
             }
 
@@ -90,10 +92,10 @@ impl PPUBus {
     /// Transforms the address to fit the bounds of VRAM
     /// based on the mirroring selected by the cartridge.
     /// Address is given in raw form (0x2000->0x3EFF)
-    fn nametable_mirroring(&self, address: u16) -> u16 {
+    fn nametable_mirroring(&self, cartridge: &mut Cartridge, address: u16) -> u16 {
         let offset = address & 0x0FFF;
 
-        match self.cartridge.borrow().nametable_arrangement {
+        match cartridge.nametable_arrangement {
             NametableArrangement::Horizontal => offset % 0x800,
             NametableArrangement::Vertical => match offset {
                 0x000..=0x7FF => offset % 0x400,

@@ -5,9 +5,12 @@ pub mod rendering;
 pub mod sprite_eval;
 pub mod sprite_rendering_unit;
 
-use crate::ppu::{
-    background_rendering_unit::BackgroundRenderingUnit, ppubus::PPUBus,
-    sprite_eval::OAMEvaluationFields, sprite_rendering_unit::SpriteRenderingUnit,
+use crate::{
+    cartridge::Cartridge,
+    ppu::{
+        background_rendering_unit::BackgroundRenderingUnit, ppubus::PPUBus,
+        sprite_eval::OAMEvaluationFields, sprite_rendering_unit::SpriteRenderingUnit,
+    },
 };
 use bitflags::bitflags;
 
@@ -132,7 +135,7 @@ impl PPU {
     }
 
     /// Performs a "tick", meaning take a PPU cycle.
-    pub fn tick(&mut self) -> Result<(), String> {
+    pub fn tick(&mut self, cartridge: &mut Cartridge) -> Result<(), String> {
         let rendering = self
             .ppumask
             .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
@@ -167,19 +170,20 @@ impl PPU {
                     // outside of the if statement.
                     match self.dot {
                         // Perform pixel data fetching
-                        1..=256 => self.step_background_memory_fetch()?,
+                        1..=256 => self.step_background_memory_fetch(cartridge)?,
 
                         // Prefill shift registers, but we must shift as well
                         321..=336 => {
                             self.background_rendering_unit.shift_pattern_registers();
                             self.background_rendering_unit.shift_attribute_registers();
-                            self.step_background_memory_fetch()?;
+                            self.step_background_memory_fetch(cartridge)?;
                         }
 
                         // Unused nametable fetches
                         338 | 340 => {
                             let address = 0x2000 | (self.v & 0x0FFF);
-                            self.background_rendering_unit.nametable_latch = self.read(address)?;
+                            self.background_rendering_unit.nametable_latch =
+                                self.read(cartridge, address)?;
                         }
                         _ => {}
                     }
@@ -233,7 +237,7 @@ impl PPU {
                             // OAMADDR is set to zero every tick
                             self.oamaddr = 0;
 
-                            self.sprite_memory_fetch()?
+                            self.sprite_memory_fetch(cartridge)?
                         }
                         321 => {
                             // Reset the oam eval props
@@ -259,7 +263,7 @@ impl PPU {
             _ => panic!("Scanline has a value above 261, the max value it should have."),
         }
 
-        let mut color_index = self.read(0x3F00 | u16::from(pixel_color_info))? & 0x3F;
+        let mut color_index = self.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
 
         // Apply the greyscale
         if self.ppumask.contains(PPUMASK::GREYSCALE) {
@@ -274,15 +278,20 @@ impl PPU {
 }
 
 impl PPU {
-    pub fn read(&self, address: u16) -> Result<u8, String> {
+    pub fn read(&self, cartridge: &mut Cartridge, address: u16) -> Result<u8, String> {
         self.bus
-            .read(address)
+            .read(cartridge, address)
             .map_err(|err| format!("Error reading from PPU VRAM at {address:#06X}: {err}"))
     }
 
-    pub fn write(&mut self, address: u16, value: u8) -> Result<(), String> {
+    pub fn write(
+        &mut self,
+        cartridge: &mut Cartridge,
+        address: u16,
+        value: u8,
+    ) -> Result<(), String> {
         self.bus
-            .write(address, value)
+            .write(cartridge, address, value)
             .map_err(|err| format!("Error writing to PPU VRAM at {address:#06X}: {err}"))
     }
 
@@ -292,7 +301,11 @@ impl PPU {
 
     /// Given a memory-mapped address from CPU, return the expected contents.
     /// Will be given a raw address from CPU (e.g. $2002 PPUSTATUS)
-    pub fn memory_mapped_read(&mut self, address: u16) -> Result<u8, String> {
+    pub fn memory_mapped_read(
+        &mut self,
+        cartridge: &mut Cartridge,
+        address: u16,
+    ) -> Result<u8, String> {
         match address {
             // PPUSTATUS
             0x2002 => {
@@ -332,7 +345,7 @@ impl PPU {
             0x2007 => {
                 // Simulate 1 call delay
                 self.data_bus = self.read_buffer;
-                self.read_buffer = self.bus.read(self.v)?;
+                self.read_buffer = self.bus.read(cartridge, self.v)?;
                 self.increment_vram_addr();
                 Ok(self.data_bus)
             }
@@ -347,7 +360,12 @@ impl PPU {
         }
     }
 
-    pub fn memory_mapped_write(&mut self, address: u16, value: u8) -> Result<(), String> {
+    pub fn memory_mapped_write(
+        &mut self,
+        cartridge: &mut Cartridge,
+        address: u16,
+        value: u8,
+    ) -> Result<(), String> {
         match address {
             // PPUCTRL
             0x2000 => {
@@ -455,7 +473,7 @@ impl PPU {
             // TODO: Simulate coarse X or Y increment trigger if called
             // during rendering
             0x2007 => {
-                self.bus.write(self.v, value)?;
+                self.bus.write(cartridge, self.v, value)?;
                 self.increment_vram_addr();
                 Ok(())
             }
@@ -598,203 +616,215 @@ mod tests {
     use crate::cpu::test_cartridge;
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge()))
+        PPU::new(PPUBus::new())
     }
 
-    fn write(ppu: &mut PPU, address: u16, value: u8) {
-        ppu.memory_mapped_write(address, value).unwrap();
+    fn write(ppu: &mut PPU, cartridge: &mut Cartridge, address: u16, value: u8) {
+        ppu.memory_mapped_write(cartridge, address, value).unwrap();
     }
 
-    fn read(ppu: &mut PPU, address: u16) -> u8 {
-        ppu.memory_mapped_read(address).unwrap()
+    fn read(ppu: &mut PPU, cartridge: &mut Cartridge, address: u16) -> u8 {
+        ppu.memory_mapped_read(cartridge, address).unwrap()
     }
 
     /// Byte at `addr`, as a later `$2007` read would return it.
-    fn read_vram(ppu: &mut PPU, addr: u16) -> u8 {
-        read(ppu, 0x2002);
-        write(ppu, 0x2006, (addr >> 8) as u8);
-        write(ppu, 0x2006, addr as u8);
-        let _stale = read(ppu, 0x2007);
-        read(ppu, 0x2007)
+    fn read_vram(ppu: &mut PPU, cartridge: &mut Cartridge, addr: u16) -> u8 {
+        read(ppu, cartridge, 0x2002);
+        write(ppu, cartridge, 0x2006, (addr >> 8) as u8);
+        write(ppu, cartridge, 0x2006, addr as u8);
+        let _stale = read(ppu, cartridge, 0x2007);
+        read(ppu, cartridge, 0x2007)
     }
 
     #[test]
     fn test_write_only_registers_read_back_the_last_bus_byte() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
-        write(&mut ppu, 0x2000, 0xA4);
-        assert_eq!(read(&mut ppu, 0x2000), 0xA4);
+        write(&mut ppu, cartridge, 0x2000, 0xA4);
+        assert_eq!(read(&mut ppu, cartridge, 0x2000), 0xA4);
 
-        write(&mut ppu, 0x2001, 0x18);
-        assert_eq!(read(&mut ppu, 0x2001), 0x18);
-        assert_eq!(read(&mut ppu, 0x2005), 0x18);
-        assert_eq!(read(&mut ppu, 0x2006), 0x18);
+        write(&mut ppu, cartridge, 0x2001, 0x18);
+        assert_eq!(read(&mut ppu, cartridge, 0x2001), 0x18);
+        assert_eq!(read(&mut ppu, cartridge, 0x2005), 0x18);
+        assert_eq!(read(&mut ppu, cartridge, 0x2006), 0x18);
 
         // $2003 selects OAM. A read of $2003 itself is still the bus byte.
-        write(&mut ppu, 0x2003, 0x10);
-        assert_eq!(read(&mut ppu, 0x2005), 0x10);
-        assert_eq!(read(&mut ppu, 0x2004), 0x00);
+        write(&mut ppu, cartridge, 0x2003, 0x10);
+        assert_eq!(read(&mut ppu, cartridge, 0x2005), 0x10);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x00);
 
         // Writing $2002 does not clear the write latch: the following $2006
         // is still the low byte, so the data lands at $2040.
-        write(&mut ppu, 0x2006, 0x20);
-        write(&mut ppu, 0x2002, 0x7F);
-        assert_eq!(read(&mut ppu, 0x2005), 0x7F);
-        write(&mut ppu, 0x2006, 0x40);
-        write(&mut ppu, 0x2007, 0x5A);
-        assert_eq!(read_vram(&mut ppu, 0x2040), 0x5A);
-        assert_eq!(read_vram(&mut ppu, 0x2000), 0x00);
+        write(&mut ppu, cartridge, 0x2006, 0x20);
+        write(&mut ppu, cartridge, 0x2002, 0x7F);
+        assert_eq!(read(&mut ppu, cartridge, 0x2005), 0x7F);
+        write(&mut ppu, cartridge, 0x2006, 0x40);
+        write(&mut ppu, cartridge, 0x2007, 0x5A);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2040), 0x5A);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2000), 0x00);
     }
 
     #[test]
     fn test_ppustatus_read_returns_powerup_flags() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
         assert_eq!(
-            read(&mut ppu, 0x2002),
+            read(&mut ppu, cartridge, 0x2002),
             (PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW).bits()
         );
-        assert_eq!(read(&mut ppu, 0x2000), 0xA0);
+        assert_eq!(read(&mut ppu, cartridge, 0x2000), 0xA0);
     }
 
     #[test]
     fn test_ppuscroll_second_write_changes_where_ppudata_lands() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
         // High address, vertical scroll, then a horizontal scroll so the latch is
         // armed again, then the low address. $C2 moves the byte from $2010 to $2310.
-        write(&mut ppu, 0x2006, 0x20);
-        write(&mut ppu, 0x2005, 0xC2);
-        write(&mut ppu, 0x2005, 0x00);
-        write(&mut ppu, 0x2006, 0x10);
-        write(&mut ppu, 0x2007, 0x5A);
+        write(&mut ppu, cartridge, 0x2006, 0x20);
+        write(&mut ppu, cartridge, 0x2005, 0xC2);
+        write(&mut ppu, cartridge, 0x2005, 0x00);
+        write(&mut ppu, cartridge, 0x2006, 0x10);
+        write(&mut ppu, cartridge, 0x2007, 0x5A);
 
-        assert_eq!(read_vram(&mut ppu, 0x2310), 0x5A);
-        assert_eq!(read_vram(&mut ppu, 0x2010), 0x00);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2310), 0x5A);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2010), 0x00);
     }
 
     #[test]
     fn test_ppustatus_read_restarts_ppuscroll_writes() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
         // The status read clears the latch, so $C2 is a horizontal scroll write.
         // The byte lands at $2010 instead of $2310.
-        write(&mut ppu, 0x2006, 0x20);
-        read(&mut ppu, 0x2002);
-        write(&mut ppu, 0x2005, 0xC2);
-        write(&mut ppu, 0x2006, 0x10);
-        write(&mut ppu, 0x2007, 0x5A);
+        write(&mut ppu, cartridge, 0x2006, 0x20);
+        read(&mut ppu, cartridge, 0x2002);
+        write(&mut ppu, cartridge, 0x2005, 0xC2);
+        write(&mut ppu, cartridge, 0x2006, 0x10);
+        write(&mut ppu, cartridge, 0x2007, 0x5A);
 
-        assert_eq!(read_vram(&mut ppu, 0x2010), 0x5A);
-        assert_eq!(read_vram(&mut ppu, 0x2310), 0x00);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2010), 0x5A);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2310), 0x00);
     }
 
     #[test]
     fn test_ppuaddr_second_write_selects_the_stored_byte() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
-        write(&mut ppu, 0x2006, 0x2C);
-        write(&mut ppu, 0x2006, 0x34);
-        write(&mut ppu, 0x2007, 0xAB);
+        write(&mut ppu, cartridge, 0x2006, 0x2C);
+        write(&mut ppu, cartridge, 0x2006, 0x34);
+        write(&mut ppu, cartridge, 0x2007, 0xAB);
 
-        assert_eq!(read_vram(&mut ppu, 0x2C34), 0xAB);
-        assert_eq!(read_vram(&mut ppu, 0x2C00), 0x00);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2C34), 0xAB);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2C00), 0x00);
     }
 
     #[test]
     fn test_ppustatus_read_restarts_ppuaddr_writes() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
         // Status makes $21 another high byte. The low byte is the following $40,
         // so the data is at $2140. Without the status read it would be at $2021.
-        write(&mut ppu, 0x2006, 0x20);
-        read(&mut ppu, 0x2002);
-        write(&mut ppu, 0x2006, 0x21);
-        write(&mut ppu, 0x2006, 0x40);
-        write(&mut ppu, 0x2007, 0xAB);
+        write(&mut ppu, cartridge, 0x2006, 0x20);
+        read(&mut ppu, cartridge, 0x2002);
+        write(&mut ppu, cartridge, 0x2006, 0x21);
+        write(&mut ppu, cartridge, 0x2006, 0x40);
+        write(&mut ppu, cartridge, 0x2007, 0xAB);
 
-        assert_eq!(read_vram(&mut ppu, 0x2140), 0xAB);
-        assert_eq!(read_vram(&mut ppu, 0x2021), 0x00);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2140), 0xAB);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2021), 0x00);
     }
 
     #[test]
     fn test_ppuaddr_after_scroll_still_addresses_the_requested_byte() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
         // Second scroll write sets the high address bit. The following address
         // writes still store at $2000.
-        write(&mut ppu, 0x2005, 0x00);
-        write(&mut ppu, 0x2005, 0x07);
-        write(&mut ppu, 0x2006, 0x20);
-        write(&mut ppu, 0x2006, 0x00);
-        write(&mut ppu, 0x2007, 0x5A);
+        write(&mut ppu, cartridge, 0x2005, 0x00);
+        write(&mut ppu, cartridge, 0x2005, 0x07);
+        write(&mut ppu, cartridge, 0x2006, 0x20);
+        write(&mut ppu, cartridge, 0x2006, 0x00);
+        write(&mut ppu, cartridge, 0x2007, 0x5A);
 
-        assert_eq!(read_vram(&mut ppu, 0x2000), 0x5A);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2000), 0x5A);
     }
 
     #[test]
     fn test_oamdata_write_is_read_back_at_that_slot_only() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
-        write(&mut ppu, 0x2003, 0x10);
-        write(&mut ppu, 0x2004, 0x99);
-        assert_eq!(read(&mut ppu, 0x2004), 0x00);
-        assert_eq!(read(&mut ppu, 0x2004), 0x00);
+        write(&mut ppu, cartridge, 0x2003, 0x10);
+        write(&mut ppu, cartridge, 0x2004, 0x99);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x00);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x00);
 
-        write(&mut ppu, 0x2003, 0x10);
-        assert_eq!(read(&mut ppu, 0x2004), 0x99);
-        assert_eq!(read(&mut ppu, 0x2004), 0x99);
+        write(&mut ppu, cartridge, 0x2003, 0x10);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x99);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x99);
     }
 
     #[test]
     fn test_oamdata_write_at_ff_is_read_back_from_ff() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
-        write(&mut ppu, 0x2003, 0xFF);
-        write(&mut ppu, 0x2004, 0x5A);
-        assert_eq!(read(&mut ppu, 0x2004), 0x00);
+        write(&mut ppu, cartridge, 0x2003, 0xFF);
+        write(&mut ppu, cartridge, 0x2004, 0x5A);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x00);
 
-        write(&mut ppu, 0x2003, 0xFF);
-        assert_eq!(read(&mut ppu, 0x2004), 0x5A);
-        assert_eq!(read(&mut ppu, 0x2004), 0x5A);
+        write(&mut ppu, cartridge, 0x2003, 0xFF);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x5A);
+        assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x5A);
     }
 
     #[test]
     fn test_ppudata_read_returns_the_previous_byte() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
-        write(&mut ppu, 0x2006, 0x2C);
-        write(&mut ppu, 0x2006, 0x34);
-        write(&mut ppu, 0x2007, 0x11);
-        write(&mut ppu, 0x2007, 0x22);
+        write(&mut ppu, cartridge, 0x2006, 0x2C);
+        write(&mut ppu, cartridge, 0x2006, 0x34);
+        write(&mut ppu, cartridge, 0x2007, 0x11);
+        write(&mut ppu, cartridge, 0x2007, 0x22);
 
-        write(&mut ppu, 0x2006, 0x2C);
-        write(&mut ppu, 0x2006, 0x34);
-        assert_eq!(read(&mut ppu, 0x2007), 0x00);
-        assert_eq!(read(&mut ppu, 0x2007), 0x11);
-        assert_eq!(read(&mut ppu, 0x2007), 0x22);
+        write(&mut ppu, cartridge, 0x2006, 0x2C);
+        write(&mut ppu, cartridge, 0x2006, 0x34);
+        assert_eq!(read(&mut ppu, cartridge, 0x2007), 0x00);
+        assert_eq!(read(&mut ppu, cartridge, 0x2007), 0x11);
+        assert_eq!(read(&mut ppu, cartridge, 0x2007), 0x22);
     }
 
     #[test]
     fn test_ppudata_second_byte_lands_32_ahead_when_ctrl_bit_set() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
-        write(&mut ppu, 0x2000, 0x04);
-        write(&mut ppu, 0x2006, 0x20);
-        write(&mut ppu, 0x2006, 0x00);
-        write(&mut ppu, 0x2007, 0x77);
-        write(&mut ppu, 0x2007, 0x88);
+        write(&mut ppu, cartridge, 0x2000, 0x04);
+        write(&mut ppu, cartridge, 0x2006, 0x20);
+        write(&mut ppu, cartridge, 0x2006, 0x00);
+        write(&mut ppu, cartridge, 0x2007, 0x77);
+        write(&mut ppu, cartridge, 0x2007, 0x88);
 
-        assert_eq!(read_vram(&mut ppu, 0x2000), 0x77);
-        assert_eq!(read_vram(&mut ppu, 0x2020), 0x88);
-        assert_eq!(read_vram(&mut ppu, 0x2001), 0x00);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2000), 0x77);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2020), 0x88);
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2001), 0x00);
     }
 
     #[test]
     fn test_mmio_rejects_address_outside_registers() {
+        let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
-        assert!(ppu.memory_mapped_read(0x4014).is_err());
-        assert!(ppu.memory_mapped_write(0x4014, 0x00).is_err());
+        assert!(ppu.memory_mapped_read(cartridge, 0x4014).is_err());
+        assert!(ppu.memory_mapped_write(cartridge, 0x4014, 0x00).is_err());
     }
 }

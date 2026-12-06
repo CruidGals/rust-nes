@@ -1,6 +1,9 @@
 //! Sprite evaluation: clearing secondary OAM and copying in-range sprites into it.
 
-use crate::ppu::{PPU, PPUCTRL, PPUSTATUS};
+use crate::{
+    cartridge::Cartridge,
+    ppu::{PPU, PPUCTRL, PPUSTATUS},
+};
 
 #[derive(Debug)]
 enum SpriteEvalState {
@@ -169,7 +172,7 @@ impl PPU {
         Ok(())
     }
 
-    pub fn sprite_memory_fetch(&mut self) -> Result<(), String> {
+    pub fn sprite_memory_fetch(&mut self, cartridge: &mut Cartridge) -> Result<(), String> {
         if (self.scanline > 239 && self.scanline != 261) || (self.dot < 257 || self.dot > 320) {
             panic!(
                 "Sprite memory fetch is called outside of expected cycle range or scanline range"
@@ -181,7 +184,7 @@ impl PPU {
 
         // 8 sprites for 8 cycles, find what sprite number using floor division
         let sprite_num = (self.dot - 257) / 8;
-        self.step_sprite_memory_fetch(sprite_num as usize)?;
+        self.step_sprite_memory_fetch(cartridge, sprite_num as usize)?;
 
         Ok(())
     }
@@ -213,15 +216,14 @@ fn sprite_y_in_range(scanline: u8, y_coord: u8, sprite_size_enabled: bool) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{cartridge::Cartridge, cpu::test_cartridge, ppu::ppubus::PPUBus};
-    use std::{cell::RefCell, rc::Rc};
+    use crate::{cartridge::Cartridge, ppu::ppubus::PPUBus};
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge()))
+        PPU::new(PPUBus::new())
     }
 
-    /// PPU on an NROM cartridge whose CHR ROM holds the given (address, byte) pairs
-    fn ppu_with_chr(chr_bytes: &[(usize, u8)]) -> PPU {
+    /// PPU plus the NROM cartridge whose CHR ROM holds the given (address, byte) pairs.
+    fn ppu_with_chr(chr_bytes: &[(usize, u8)]) -> (PPU, Cartridge) {
         const PRG_BANK: usize = 16 * 1024;
         const CHR_BANK: usize = 8 * 1024;
 
@@ -233,8 +235,7 @@ mod tests {
             rom[16 + PRG_BANK + address] = value;
         }
 
-        let cartridge = Rc::new(RefCell::new(Cartridge::new(&rom).unwrap()));
-        PPU::new(PPUBus::new(cartridge))
+        (PPU::new(PPUBus::new()), Cartridge::new(&rom).unwrap())
     }
 
     /// Fills OAM with $FF (every sprite off screen) and clears the power-up overflow flag
@@ -271,10 +272,10 @@ mod tests {
     }
 
     /// Runs dots 257-320 of the current scanline
-    fn fetch_sprites(ppu: &mut PPU) {
+    fn fetch_sprites(ppu: &mut PPU, cartridge: &mut Cartridge) {
         for dot in 257..=320 {
             ppu.dot = dot;
-            ppu.sprite_memory_fetch().unwrap();
+            ppu.sprite_memory_fetch(cartridge).unwrap();
         }
     }
 
@@ -351,7 +352,7 @@ mod tests {
 
     #[test]
     fn sprite_memory_fetch_loads_each_unit_with_its_row() {
-        let mut ppu = ppu_with_chr(&[
+        let (mut ppu, mut cartridge) = ppu_with_chr(&[
             // Tile $02, row 3
             (0x0023, 0b1100_0000),
             (0x002B, 0b0000_0011),
@@ -380,7 +381,7 @@ mod tests {
         }
 
         evaluate_scanline(&mut ppu, 20);
-        fetch_sprites(&mut ppu);
+        fetch_sprites(&mut ppu, &mut cartridge);
 
         let units = ppu.sprite_rendering_units;
         assert_eq!(units[0].pattern_low_shift_reg, 0b1100_0000);
@@ -402,7 +403,7 @@ mod tests {
         // Pre-render line evaluates nothing, so no sprites draw on scanline 0
         ppu.scanline = 261;
         ppu.oam_eval_props = OAMEvaluationFields::new();
-        fetch_sprites(&mut ppu);
+        fetch_sprites(&mut ppu, &mut cartridge);
         for unit in &ppu.sprite_rendering_units {
             assert_eq!(unit.pattern_low_shift_reg, 0x00);
             assert_eq!(unit.pattern_high_shift_reg, 0x00);
@@ -415,7 +416,7 @@ mod tests {
         hide_all_sprites(&mut ppu);
         write_sprite(&mut ppu, 3, [20, 0x05, 0x00, 8]);
         evaluate_scanline(&mut ppu, 30);
-        fetch_sprites(&mut ppu);
+        fetch_sprites(&mut ppu, &mut cartridge);
         assert_eq!(
             ppu.sprite_rendering_units[0].pattern_low_shift_reg,
             0b0011_1100

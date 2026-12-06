@@ -5,12 +5,18 @@
 //! 4. Pattern table high byte
 //! Each of these takes two cycles.
 
-use crate::ppu::{PPU, PPUCTRL};
+use crate::{
+    cartridge::Cartridge,
+    ppu::{PPU, PPUCTRL},
+};
 
 impl PPU {
     /// Performs the 8 cycle memory fetch step to fill the latches in
     /// the background rendering unit
-    pub fn step_background_memory_fetch(&mut self) -> Result<(), String> {
+    pub fn step_background_memory_fetch(
+        &mut self,
+        cartridge: &mut Cartridge,
+    ) -> Result<(), String> {
         // Since the flow takes 8 cycles, we can use modulo to effectively
         // split operations
 
@@ -21,14 +27,14 @@ impl PPU {
             1 => {
                 // Grab nametable byte (taken from NESdev wiki)
                 let address = 0x2000 | (self.v & 0x0FFF);
-                self.background_rendering_unit.nametable_latch = self.read(address)?;
+                self.background_rendering_unit.nametable_latch = self.read(cartridge, address)?;
             }
             3 => {
                 // Grab attribute table byte (taken from NESdev wiki)
                 let address =
                     0x23C0 | (self.v & 0x0C00) | ((self.v >> 4) & 0x38) | ((self.v >> 2) & 0x07);
                 self.background_rendering_unit
-                    .attribute_next_tile_data_latch = self.read(address)?;
+                    .attribute_next_tile_data_latch = self.read(cartridge, address)?;
             }
             5 => {
                 // Grab pattern table data low byte
@@ -37,7 +43,7 @@ impl PPU {
                     false,
                 );
 
-                self.background_rendering_unit.pattern_low_latch = self.read(address)?;
+                self.background_rendering_unit.pattern_low_latch = self.read(cartridge, address)?;
             }
             7 => {
                 // Grab pattern table data high byte
@@ -46,7 +52,8 @@ impl PPU {
                     true,
                 );
 
-                self.background_rendering_unit.pattern_high_latch = self.read(address)?;
+                self.background_rendering_unit.pattern_high_latch =
+                    self.read(cartridge, address)?;
 
                 // Right after grabbing the latch, load it into the register immediately.
                 // Ensure that the pixel is fetched and the shift registers are shifted
@@ -67,7 +74,11 @@ impl PPU {
 
     /// Performs the 8 cycle memory fetch step to fill the latches in
     /// the sprite rendering unit. Separate for each sprite.
-    pub(super) fn step_sprite_memory_fetch(&mut self, sprite_num: usize) -> Result<(), String> {
+    pub(super) fn step_sprite_memory_fetch(
+        &mut self,
+        cartridge: &mut Cartridge,
+        sprite_num: usize,
+    ) -> Result<(), String> {
         let operation = (self.dot - 1) % 8;
 
         // Offset indexing to secondary OAM
@@ -96,7 +107,7 @@ impl PPU {
 
                 // Dummy nametable fetch
                 let address = 0x2000 | (self.v & 0x0FFF);
-                self.background_rendering_unit.nametable_latch = self.read(address)?;
+                self.background_rendering_unit.nametable_latch = self.read(cartridge, address)?;
             }
             2 => {
                 // Grab attribute bits and priority bit
@@ -132,12 +143,12 @@ impl PPU {
 
                 // Dummy nametable fetch
                 let address = 0x2000 | (self.v & 0x0FFF);
-                self.background_rendering_unit.nametable_latch = self.read(address)?;
+                self.background_rendering_unit.nametable_latch = self.read(cartridge, address)?;
             }
             5 => {
                 // Save pattern table low into shift register
                 let address = self.pattern_table_sprite_byte_addr(false);
-                let byte = self.read(address)?;
+                let byte = self.read(cartridge, address)?;
 
                 // If flagged to be out of bounds, set it as zero and break early
                 if self.sprite_empty {
@@ -155,7 +166,7 @@ impl PPU {
             7 => {
                 // Save pattern table low into shift register
                 let address = self.pattern_table_sprite_byte_addr(true);
-                let byte = self.read(address)?;
+                let byte = self.read(cartridge, address)?;
 
                 // If flagged to be out of bounds, set it as zero and break early
                 if self.sprite_empty {
@@ -183,7 +194,7 @@ impl PPU {
         (if self.ppuctrl.contains(PPUCTRL::BACKGROUND_PATTERN_ADDR) { 1 << 12 } else { 0 } | // Which pattern table
                u16::from(nametable) << 4 | // Nametable
                if high { 1 << 3 } else { 0 } |  // Bit plane
-               self.v >> 12)// Fine y
+               self.v >> 12) // Fine y
     }
 
     fn pattern_table_sprite_byte_addr(&self, high: bool) -> u16 {
@@ -208,17 +219,17 @@ impl PPU {
         self.scanline == 261 ||               // Cannot check on pre-render scanline
                y_index > 239 ||                      // Empty
                self.scanline < y_index ||            // Y coordinate is below scanline
-               if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) { self.scanline - y_index >= 16 } else { self.scanline - y_index >= 8 }// Imposible bounds
+               if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) { self.scanline - y_index >= 16 } else { self.scanline - y_index >= 8 } // Imposible bounds
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{cpu::test_cartridge, ppu::ppubus::PPUBus};
+    use crate::ppu::ppubus::PPUBus;
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge()))
+        PPU::new(PPUBus::new())
     }
 
     #[test]

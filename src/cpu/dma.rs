@@ -2,7 +2,7 @@
  * Simulation of DMA circuitry
  */
 
-use crate::cpu::cpubus::CPUBus;
+use crate::{cartridge::Cartridge, cpu::cpubus::CPUBus, ppu::PPU};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum DMAProcess {
@@ -31,18 +31,25 @@ impl DMA {
     }
 
     /// Step whatever DMA process it has scheduled
-    pub fn step(&mut self, cpu_bus: &mut CPUBus) -> Result<(), String> {
+    pub fn step(
+        &mut self,
+        cpu_bus: &mut CPUBus,
+        ppu: &mut PPU,
+        cartridge: &mut Cartridge,
+    ) -> Result<(), String> {
         // Cannot run this function if not enabled
         if !self.enabled {
             return Err("Called DMA step when the DMA has not been scheduled.".to_string());
         }
 
         let Some(dma_process) = self.curr_process else {
-            return Err("Called DMA step when the DMA does not have a scheduled process.".to_string());
+            return Err(
+                "Called DMA step when the DMA does not have a scheduled process.".to_string(),
+            );
         };
 
         match dma_process {
-            DMAProcess::OAMDMA(high_byte) => self.step_oamdma(cpu_bus, high_byte),
+            DMAProcess::OAMDMA(high_byte) => self.step_oamdma(cpu_bus, ppu, cartridge, high_byte),
             DMAProcess::DMCDMA => Err("DMCDMA not implemented.".to_string()),
         }
     }
@@ -60,7 +67,13 @@ impl DMA {
         self.curr_process = Some(DMAProcess::OAMDMA(starting_high_byte));
     }
 
-    pub fn step_oamdma(&mut self, cpu_bus: &mut CPUBus, high_byte: u8) -> Result<(), String> {
+    pub fn step_oamdma(
+        &mut self,
+        cpu_bus: &mut CPUBus,
+        ppu: &mut PPU,
+        cartridge: &mut Cartridge,
+        high_byte: u8,
+    ) -> Result<(), String> {
         // Synchronization steps (wait until cycle count reaches 0)
         if self.cycle_count < 0 {
             self.cycle_count += 1;
@@ -72,9 +85,9 @@ impl DMA {
             // self.cycle_count is guaranteed to be between 0 and 511
             let low_byte = (self.cycle_count / 2) as u16;
             let address = u16::from(high_byte) << 8 | low_byte;
-            self.held_value = cpu_bus.read(address)?;
+            self.held_value = cpu_bus.read(ppu, cartridge, address)?;
         } else {
-            cpu_bus.write(0x2004, self.held_value)?;
+            cpu_bus.write(ppu, cartridge, 0x2004, self.held_value)?;
         }
 
         self.cycle_count += 1;
