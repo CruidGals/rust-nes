@@ -1,11 +1,14 @@
-pub mod ppubus;
 pub mod background_rendering_unit;
-pub mod sprite_rendering_unit;
 pub mod memfetch;
+pub mod ppubus;
 pub mod rendering;
 pub mod sprite_eval;
+pub mod sprite_rendering_unit;
 
-use crate::ppu::{background_rendering_unit::BackgroundRenderingUnit, ppubus::PPUBus, sprite_eval::OAMEvaluationFields, sprite_rendering_unit::SpriteRenderingUnit};
+use crate::ppu::{
+    background_rendering_unit::BackgroundRenderingUnit, ppubus::PPUBus,
+    sprite_eval::OAMEvaluationFields, sprite_rendering_unit::SpriteRenderingUnit,
+};
 use bitflags::bitflags;
 use eframe::wgpu::naga::back::msl::sampler::Coord::Pixel;
 
@@ -46,11 +49,10 @@ bitflags! {
 
 #[derive(Debug)]
 pub struct PPU {
-
     /* PPU Internal registers */
     v: u16, // Only use 15 bits
     t: u16, // Only use 15 bits
-    x: u8, // Only use 3 bits
+    x: u8,  // Only use 3 bits
     w: bool,
 
     /* PPU Register flags */
@@ -132,12 +134,13 @@ impl PPU {
 
     /// Performs a "tick", meaning take a PPU cycle.
     pub fn tick(&mut self) -> Result<(), String> {
-        let rendering = self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
+        let rendering = self
+            .ppumask
+            .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
         let mut pixel_color_info = 0x00;
 
         match self.scanline {
             0..=239 | 261 => {
-
                 // Grab pixels, even if rendering is off
                 if self.scanline != 261 && (1..=256).contains(&self.dot) {
                     pixel_color_info = self.determine_pixel();
@@ -145,7 +148,9 @@ impl PPU {
 
                 // Clear NMI and VBlank
                 if self.scanline == 261 && self.dot == 1 {
-                    self.ppustatus.remove(PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW | PPUSTATUS::SPRITE_ZERO_HIT);
+                    self.ppustatus.remove(
+                        PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW | PPUSTATUS::SPRITE_ZERO_HIT,
+                    );
                     self.toggle_nmi();
                 }
 
@@ -230,7 +235,7 @@ impl PPU {
                             self.oamaddr = 0;
 
                             self.sprite_memory_fetch()?
-                        },
+                        }
                         321 => {
                             // Reset the oam eval props
                             self.oam_eval_props = OAMEvaluationFields::new();
@@ -240,19 +245,19 @@ impl PPU {
                         _ => {}
                     }
                 }
-            },
+            }
 
             // Set VBlank
             241 if self.dot == 1 => {
                 self.ppustatus.set(PPUSTATUS::VBLANK, true);
-                
+
                 // If nmi enable on, trigger it
                 self.toggle_nmi();
-            },
+            }
 
             // Idle scanlines
-            240..=260 => {},
-            _ => panic!("Scanline has a value above 261, the max value it should have.")
+            240..=260 => {}
+            _ => panic!("Scanline has a value above 261, the max value it should have."),
         }
 
         let mut color_index = self.read(0x3F00 | u16::from(pixel_color_info))? & 0x3F;
@@ -271,12 +276,14 @@ impl PPU {
 
 impl PPU {
     pub fn read(&self, address: u16) -> Result<u8, String> {
-        self.bus.read(address)
+        self.bus
+            .read(address)
             .map_err(|err| format!("Error reading from PPU VRAM at {address:#06X}: {err}"))
     }
 
     pub fn write(&mut self, address: u16, value: u8) -> Result<(), String> {
-        self.bus.write(address, value)
+        self.bus
+            .write(address, value)
             .map_err(|err| format!("Error writing to PPU VRAM at {address:#06X}: {err}"))
     }
 
@@ -299,7 +306,7 @@ impl PPU {
                 self.toggle_nmi();
 
                 Ok(self.data_bus)
-            },
+            }
 
             // OAMDATA
             0x2004 => {
@@ -307,7 +314,9 @@ impl PPU {
                 // return 0xFF:
                 //
                 // see: https://www.nesdev.org/wiki/PPU_sprite_evaluation
-                let rendering = self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
+                let rendering = self
+                    .ppumask
+                    .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
 
                 if rendering && (0..240).contains(&self.scanline) && (1..=64).contains(&self.dot) {
                     self.data_bus = 0xFF;
@@ -317,7 +326,7 @@ impl PPU {
 
                 Ok(self.data_bus)
             }
-        
+
             // PPUDATA
             // TODO: Simulate coarse X or Y increment trigger if called
             // during rendering
@@ -332,7 +341,10 @@ impl PPU {
             // All other MMIO read calls just returns whatever was left last
             // in the data bus
             0x2000..=0x2007 => Ok(self.data_bus),
-            _ => Err(format!("Address is not a valid memory-mapped address: {:04X}", address)),
+            _ => Err(format!(
+                "Address is not a valid memory-mapped address: {:04X}",
+                address
+            )),
         }
     }
 
@@ -343,7 +355,7 @@ impl PPU {
                 // Set nametable bytes
                 self.t = (self.t & 0x73FF) | u16::from(value & 0x03) << 10;
 
-                self.ppuctrl = PPUCTRL::from_bits_truncate(value).expect("Value written to PPUCTRL is invalid.");
+                self.ppuctrl = PPUCTRL::from_bits_truncate(value);
                 self.toggle_nmi(); // Make sure to toggle nmi if there
 
                 self.data_bus = value;
@@ -352,7 +364,8 @@ impl PPU {
 
             // PPUMASK
             0x2001 => {
-                self.ppumask = PPUMASK::from_bits(value).expect("Value written to PPUMASK is invalid.");
+                self.ppumask =
+                    PPUMASK::from_bits(value).expect("Value written to PPUMASK is invalid.");
                 self.data_bus = value;
                 Ok(())
             }
@@ -370,7 +383,9 @@ impl PPU {
                 // the high 6 bits of oam_addr and doesn't actually perform a write
                 //
                 // see: https://www.nesdev.org/wiki/PPU_registers#OAMDATA_-_Sprite_RAM_data_($2004_read/write)
-                let rendering = self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
+                let rendering = self
+                    .ppumask
+                    .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
 
                 if rendering && (0..240 | 261).contains(&self.scanline) {
                     let mut high_bits = (self.oamaddr & !0x03) >> 6;
@@ -378,7 +393,7 @@ impl PPU {
                     self.oamaddr = (high_bits << 2) | (self.oamaddr & 0x03);
                 } else {
                     self.bus.write_oam(self.oamaddr, value);
-                self.increment_oam_addr();
+                    self.increment_oam_addr();
                 }
 
                 self.data_bus = value;
@@ -391,7 +406,7 @@ impl PPU {
                     // 2nd write, mimic:
                     // t: FGH..AB CDE..... <- d: ABCDEFGH
                     let fgh = u16::from(value & 0x7) << 12;
-                    let abcde  = u16::from(value >> 3) << 5;
+                    let abcde = u16::from(value >> 3) << 5;
 
                     // Assemble to mask (make all untouched bits equal to 1 with 0xC1F)
                     self.t = fgh | abcde | (self.t & 0x0C1F);
@@ -401,7 +416,7 @@ impl PPU {
                     // t: ....... ...ABCDE <- d: ABCDE...
                     // x:              FGH <- d: .....FGH
                     let abcde = u16::from(value >> 3);
-                    let fgh    = value & 0x7;
+                    let fgh = value & 0x7;
 
                     // Set the registers (mask of 0x7FE0 sets all untouched bits equal to 1)
                     self.t = abcde | (self.t & 0x7FE0);
@@ -451,8 +466,11 @@ impl PPU {
             0x2000..=0x2007 => {
                 self.data_bus = value;
                 Ok(())
-            },
-            _ => Err(format!("Address is not a valid memory-mapped address: {:04X}", address)),
+            }
+            _ => Err(format!(
+                "Address is not a valid memory-mapped address: {:04X}",
+                address
+            )),
         }
     }
 }
@@ -461,13 +479,16 @@ impl PPU {
  * Helper functions for PPU methods
  */
 impl PPU {
-
     /// Increments VRAM address by a perdetermined amount based on
     /// the state of bit 2 in $2000
     /// TODO: Capture side effect of incrementing v during rendering,
     /// where it increments coarse X and Y as well
     fn increment_vram_addr(&mut self) -> () {
-        self.v += if self.ppuctrl.contains(PPUCTRL::VRAM_ADDR_INC) { 32 } else { 1 };
+        self.v += if self.ppuctrl.contains(PPUCTRL::VRAM_ADDR_INC) {
+            32
+        } else {
+            1
+        };
 
         // Ensure that it stays within 15 bits (wrapping add)
         self.v = self.v & 0x7FFF;
@@ -486,7 +507,11 @@ impl PPU {
 
         if self.scanline == 261 {
             // CHECK IF NEED TO SKIP A DOT (if odd frame and rendering enabled)
-            if self.odd_frame && self.ppumask.intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING) {
+            if self.odd_frame
+                && self
+                    .ppumask
+                    .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING)
+            {
                 self.dot = 1;
             }
 

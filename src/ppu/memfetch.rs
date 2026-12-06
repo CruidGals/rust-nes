@@ -8,7 +8,6 @@
 use crate::ppu::{PPU, PPUCTRL};
 
 impl PPU {
-
     /// Performs the 8 cycle memory fetch step to fill the latches in
     /// the background rendering unit
     pub fn step_background_memory_fetch(&mut self) -> Result<(), String> {
@@ -26,33 +25,38 @@ impl PPU {
             }
             3 => {
                 // Grab attribute table byte (taken from NESdev wiki)
-                let address = 0x23C0 | (self.v & 0x0C00) | ((self.v >> 4) & 0x38) | ((self.v >> 2) & 0x07);
-                self.background_rendering_unit.attribute_next_tile_data_latch = self.read(address)?;
+                let address =
+                    0x23C0 | (self.v & 0x0C00) | ((self.v >> 4) & 0x38) | ((self.v >> 2) & 0x07);
+                self.background_rendering_unit
+                    .attribute_next_tile_data_latch = self.read(address)?;
             }
             5 => {
                 // Grab pattern table data low byte
                 let address = self.pattern_table_background_byte_addr(
-                    self.background_rendering_unit.nametable_latch, 
-                    false);
-                
+                    self.background_rendering_unit.nametable_latch,
+                    false,
+                );
+
                 self.background_rendering_unit.pattern_low_latch = self.read(address)?;
             }
             7 => {
                 // Grab pattern table data high byte
                 let address = self.pattern_table_background_byte_addr(
-                    self.background_rendering_unit.nametable_latch, 
-                    true);
-                
+                    self.background_rendering_unit.nametable_latch,
+                    true,
+                );
+
                 self.background_rendering_unit.pattern_high_latch = self.read(address)?;
 
                 // Right after grabbing the latch, load it into the register immediately.
                 // Ensure that the pixel is fetched and the shift registers are shifted
                 // before this function is called. If called too early, this may overwrite
                 // a singular bit for a certain background and might cause visual issues.
-                self.background_rendering_unit.load_pattern_latch_into_register();
+                self.background_rendering_unit
+                    .load_pattern_latch_into_register();
                 self.background_rendering_unit.load_attribute_bit_latch(
-                    ((self.v >> 1) & 0x01) as u8,   // Bit 1 of coarse x
-                    ((self.v >> 6) & 0x01) as u8,   // Bit 1 of coarse y
+                    ((self.v >> 1) & 0x01) as u8, // Bit 1 of coarse x
+                    ((self.v >> 6) & 0x01) as u8, // Bit 1 of coarse y
                 )?;
             }
             _ => {}
@@ -81,11 +85,11 @@ impl PPU {
                 self.sprite_fine_y = if self.sprite_range_check(byte) {
                     self.sprite_empty = true;
                     0
-                } else { 
+                } else {
                     self.sprite_empty = false;
                     self.scanline - byte
                 };
-            },
+            }
             1 => {
                 // Tile id (nametable byte) of the sprite
                 self.sprite_tile_id = self.bus.read_secondary_oam(sprite_idx_offset + 1)?;
@@ -93,7 +97,7 @@ impl PPU {
                 // Dummy nametable fetch
                 let address = 0x2000 | (self.v & 0x0FFF);
                 self.background_rendering_unit.nametable_latch = self.read(address)?;
-            },
+            }
             2 => {
                 // Grab attribute bits and priority bit
                 // Must perform the vertical and/or horizontal flips here
@@ -102,7 +106,11 @@ impl PPU {
                 // Check vertical flip
                 if (attribute_byte >> 7) == 0x01 {
                     // Invert the row that we are iterating on
-                    self.sprite_fine_y = if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) { 15 - self.sprite_fine_y } else { 7 - self.sprite_fine_y };
+                    self.sprite_fine_y = if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) {
+                        15 - self.sprite_fine_y
+                    } else {
+                        7 - self.sprite_fine_y
+                    };
                 }
 
                 // Check horizontal flip
@@ -114,43 +122,55 @@ impl PPU {
                 }
 
                 // Build the 3 bits
-                self.sprite_rendering_units[sprite_num].attribute_data = ((attribute_byte >> 3) & 0x04) | (attribute_byte & 0x03);
-            },
+                self.sprite_rendering_units[sprite_num].attribute_data =
+                    ((attribute_byte >> 3) & 0x04) | (attribute_byte & 0x03);
+            }
             3 => {
                 // Grab the x-position and store it in the down counter
-                self.sprite_rendering_units[sprite_num].down_counter = self.bus.read_secondary_oam(sprite_idx_offset + 3)?;
+                self.sprite_rendering_units[sprite_num].down_counter =
+                    self.bus.read_secondary_oam(sprite_idx_offset + 3)?;
 
                 // Dummy nametable fetch
                 let address = 0x2000 | (self.v & 0x0FFF);
                 self.background_rendering_unit.nametable_latch = self.read(address)?;
-            },
+            }
             5 => {
                 // Save pattern table low into shift register
-                let address = self.pattern_table_sprite_byte_addr( false);
+                let address = self.pattern_table_sprite_byte_addr(false);
                 let byte = self.read(address)?;
 
                 // If flagged to be out of bounds, set it as zero and break early
                 if self.sprite_empty {
                     self.sprite_rendering_units[sprite_num].pattern_low_shift_reg = 0x00;
-                } else  {
+                } else {
                     // Flip horizontally
-                    self.sprite_rendering_units[sprite_num].pattern_low_shift_reg = if self.horizontal_flip { byte.reverse_bits() } else { byte };
+                    self.sprite_rendering_units[sprite_num].pattern_low_shift_reg =
+                        if self.horizontal_flip {
+                            byte.reverse_bits()
+                        } else {
+                            byte
+                        };
                 }
-            },
+            }
             7 => {
                 // Save pattern table low into shift register
-                let address = self.pattern_table_sprite_byte_addr( true);
+                let address = self.pattern_table_sprite_byte_addr(true);
                 let byte = self.read(address)?;
 
                 // If flagged to be out of bounds, set it as zero and break early
                 if self.sprite_empty {
                     self.sprite_rendering_units[sprite_num].pattern_high_shift_reg = 0x00;
-                } else  {
+                } else {
                     // Flip horizontally
-                    self.sprite_rendering_units[sprite_num].pattern_high_shift_reg = if self.horizontal_flip { byte.reverse_bits() } else { byte };
+                    self.sprite_rendering_units[sprite_num].pattern_high_shift_reg =
+                        if self.horizontal_flip {
+                            byte.reverse_bits()
+                        } else {
+                            byte
+                        };
                 }
-            },
-            _ => {},
+            }
+            _ => {}
         }
 
         Ok(())
@@ -188,7 +208,7 @@ impl PPU {
         return self.scanline == 261 ||               // Cannot check on pre-render scanline
                y_index > 239 ||                      // Empty
                self.scanline < y_index ||            // Y coordinate is below scanline
-               if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) { self.scanline - y_index >= 16 } else { self.scanline - y_index >= 8 } // Imposible bounds
+               if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) { self.scanline - y_index >= 16 } else { self.scanline - y_index >= 8 }; // Imposible bounds
     }
 }
 
@@ -206,18 +226,30 @@ mod tests {
         let mut ppu = new_ppu();
         let nametable: u8 = 0b1001_1011;
         let fine_y: u16 = 0b110;
-        
+
         // Try $0xxx page
         ppu.ppuctrl.remove(PPUCTRL::BACKGROUND_PATTERN_ADDR);
         ppu.v = (ppu.v | 0x0FFF) | (fine_y << 12);
 
-        assert_eq!(ppu.pattern_table_background_byte_addr(nametable, true), 0b0000_1001_1011_1110);
-        assert_eq!(ppu.pattern_table_background_byte_addr(nametable, false), 0b0000_1001_1011_0110);
+        assert_eq!(
+            ppu.pattern_table_background_byte_addr(nametable, true),
+            0b0000_1001_1011_1110
+        );
+        assert_eq!(
+            ppu.pattern_table_background_byte_addr(nametable, false),
+            0b0000_1001_1011_0110
+        );
 
         // Try $1xxx page
         ppu.ppuctrl.insert(PPUCTRL::BACKGROUND_PATTERN_ADDR);
-        assert_eq!(ppu.pattern_table_background_byte_addr(nametable, true), 0b0001_1001_1011_1110);
-        assert_eq!(ppu.pattern_table_background_byte_addr(nametable, false), 0b0001_1001_1011_0110);
+        assert_eq!(
+            ppu.pattern_table_background_byte_addr(nametable, true),
+            0b0001_1001_1011_1110
+        );
+        assert_eq!(
+            ppu.pattern_table_background_byte_addr(nametable, false),
+            0b0001_1001_1011_0110
+        );
     }
 
     #[test]
@@ -225,29 +257,52 @@ mod tests {
         let mut ppu = new_ppu();
         ppu.sprite_tile_id = 0b1001_1011;
         ppu.sprite_fine_y = 0b110;
-        
+
         // Try $0xxx page
         ppu.ppuctrl.remove(PPUCTRL::SPRITE_PATTERN_ADDR);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(true), 0b0000_1001_1011_1110);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(false), 0b0000_1001_1011_0110);
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(true),
+            0b0000_1001_1011_1110
+        );
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(false),
+            0b0000_1001_1011_0110
+        );
 
         // Try $1xxx page
         ppu.ppuctrl.insert(PPUCTRL::SPRITE_PATTERN_ADDR);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(true), 0b0001_1001_1011_1110);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(false), 0b0001_1001_1011_0110);
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(true),
+            0b0001_1001_1011_1110
+        );
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(false),
+            0b0001_1001_1011_0110
+        );
 
         // Try with 8x16 sprite now
         ppu.ppuctrl.insert(PPUCTRL::SPRITE_SIZE);
 
         // Try $0xxx page
         ppu.ppuctrl.remove(PPUCTRL::SPRITE_PATTERN_ADDR);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(true), 0b0001_1001_1010_1110);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(false), 0b0001_1001_1010_0110);
- 
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(true),
+            0b0001_1001_1010_1110
+        );
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(false),
+            0b0001_1001_1010_0110
+        );
+
         // Try $1xxx page (8x16 should ignore this)
         ppu.ppuctrl.insert(PPUCTRL::SPRITE_PATTERN_ADDR);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(true), 0b0001_1001_1010_1110);
-        assert_eq!(ppu.pattern_table_sprite_byte_addr(false), 0b0001_1001_1010_0110);
-
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(true),
+            0b0001_1001_1010_1110
+        );
+        assert_eq!(
+            ppu.pattern_table_sprite_byte_addr(false),
+            0b0001_1001_1010_0110
+        );
     }
 }

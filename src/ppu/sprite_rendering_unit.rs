@@ -1,9 +1,9 @@
 //! Sprite vs background pixel priority
-//! 
+//!
 //! 1. Sprite vs. sprite: output units find the first sprite
 //! that contains an opaque pixel (non backdrop). Say sprite 0
 //! and sprite 2 contain opaque pixels. Sprite 0 wins.
-//! 
+//!
 //! 2. Sprite vs. background. Based on the priority of sprite,
 //! and sprite and background opaqueness vs transparency, one
 //! or the other wins. Look at the wiki for correct multiplexer
@@ -11,7 +11,7 @@
 
 #[derive(Debug, Copy, Clone)]
 pub struct SpriteRenderingUnit {
-    /// Picks the color in the palette that the sprite should use. 
+    /// Picks the color in the palette that the sprite should use.
     /// These registers only start shifting the once x-counter reaches
     /// zero. Otherwise, the unit will keeping outputting 0 (backdrop color)
     /// These registers are loaded in from secondary OAM before the next
@@ -36,11 +36,19 @@ pub struct SpriteRenderingUnit {
 }
 
 impl SpriteRenderingUnit {
-    pub fn new(pattern_low: u8, pattern_high: u8, attribute_data: u8, x_pos: u8, is_zero_sprite: bool) -> Self {
+    pub fn new(
+        pattern_low: u8,
+        pattern_high: u8,
+        attribute_data: u8,
+        x_pos: u8,
+        is_zero_sprite: bool,
+    ) -> Self {
         // If the data being passed in here is not right, then that represents
         // a real error in code or progrma
         if attribute_data >> 3 > 0 {
-            panic!("Attribute data being passed into SpriteRenderingUnit is greater than 3 bytes wide.");
+            panic!(
+                "Attribute data being passed into SpriteRenderingUnit is greater than 3 bytes wide."
+            );
         }
 
         Self {
@@ -65,7 +73,8 @@ impl SpriteRenderingUnit {
         if self.down_counter > 0 {
             self.down_counter -= 1;
         } else {
-            pattern_table_bits = ((self.pattern_high_shift_reg >> 6) & 0x02) | (self.pattern_low_shift_reg >> 7);
+            pattern_table_bits =
+                ((self.pattern_high_shift_reg >> 6) & 0x02) | (self.pattern_low_shift_reg >> 7);
             self.shift_pattern_registers();
         }
 
@@ -76,7 +85,9 @@ impl SpriteRenderingUnit {
     /// Shifts the pattern registers left. Fills in with zeros from the right.
     /// Does not shift unless down_counter is zero.
     fn shift_pattern_registers(&mut self) -> () {
-        if self.down_counter != 0 { () }
+        if self.down_counter != 0 {
+            ()
+        }
 
         self.pattern_low_shift_reg <<= 1;
         self.pattern_high_shift_reg <<= 1;
@@ -95,7 +106,11 @@ mod tests {
         let down_counter = 123;
 
         let mut unit = SpriteRenderingUnit::new(
-            pattern_low, pattern_high, attribute_data, down_counter, false
+            pattern_low,
+            pattern_high,
+            attribute_data,
+            down_counter,
+            false,
         );
 
         assert_eq!(unit.pattern_low_shift_reg, 0b1101_0101);

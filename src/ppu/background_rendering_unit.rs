@@ -28,7 +28,7 @@ pub struct BackgroundRenderingUnit {
     attribute_bot_shift_reg: u8,
     attribute_bot_latch: u8, // Misleading, only 1 bit wide
     attribute_top_shift_reg: u8,
-    attribute_top_latch: u8,  // Misleading, only 1 bit wide
+    attribute_top_latch: u8, // Misleading, only 1 bit wide
     pub attribute_next_tile_data_latch: u8,
 
     // Nametable latch.
@@ -43,7 +43,7 @@ impl BackgroundRenderingUnit {
             pattern_low_latch: 0,
             pattern_high_shift_reg: 0,
             pattern_high_latch: 0,
-            
+
             attribute_bot_shift_reg: 0,
             attribute_bot_latch: 0,
             attribute_top_shift_reg: 0,
@@ -57,17 +57,15 @@ impl BackgroundRenderingUnit {
     pub fn read(&mut self, fine_x: u8) -> u8 {
         // Based on the fine_x, determine what bit we are reading.
         let shift = 7 - fine_x;
-        let pattern_data_bits = 
-            (((self.pattern_high_shift_reg >> (shift + 8)) & 0x01) << 1) | 
-            ((self.pattern_low_shift_reg >> (shift + 8)) & 0x01);
-        let attribute_data_bits = 
-            (((self.attribute_top_shift_reg >> shift) & 0x01) << 1) | 
-            ((self.attribute_bot_shift_reg >> shift) & 0x01);
+        let pattern_data_bits = (((self.pattern_high_shift_reg >> (shift + 8)) & 0x01) << 1)
+            | ((self.pattern_low_shift_reg >> (shift + 8)) & 0x01);
+        let attribute_data_bits = (((self.attribute_top_shift_reg >> shift) & 0x01) << 1)
+            | ((self.attribute_bot_shift_reg >> shift) & 0x01);
 
         // Shift the registers
         self.shift_pattern_registers();
         self.shift_attribute_registers();
-        
+
         // Return the four bit pixel: Bits 0 and 1 represnt pattern data bits,
         // bits 2 and 3 represent palette selected
         (attribute_data_bits << 2) | (pattern_data_bits as u8)
@@ -76,7 +74,7 @@ impl BackgroundRenderingUnit {
 
 // Shift register specific
 impl BackgroundRenderingUnit {
-    /// Shifts both pattern registers. Low pattern register gets filled 
+    /// Shifts both pattern registers. Low pattern register gets filled
     /// with zeros, high pattern register gets filled with ones.
     pub fn shift_pattern_registers(&mut self) -> () {
         // Shift the registers
@@ -88,40 +86,51 @@ impl BackgroundRenderingUnit {
     /// filled with whatever their latches carry.
     pub fn shift_attribute_registers(&mut self) -> () {
         // Shift the registers
-        self.attribute_bot_shift_reg = (self.attribute_bot_shift_reg << 1) | self.attribute_bot_latch;
-        self.attribute_top_shift_reg = (self.attribute_top_shift_reg << 1) | self.attribute_top_latch;
+        self.attribute_bot_shift_reg =
+            (self.attribute_bot_shift_reg << 1) | self.attribute_bot_latch;
+        self.attribute_top_shift_reg =
+            (self.attribute_top_shift_reg << 1) | self.attribute_top_latch;
     }
 
     // Load latch values into register
     pub fn load_pattern_latch_into_register(&mut self) -> () {
-        self.pattern_low_shift_reg = (self.pattern_low_shift_reg & 0xFF00) | u16::from(self.pattern_low_latch);
-        self.pattern_high_shift_reg = (self.pattern_high_shift_reg & 0xFF00) | u16::from(self.pattern_high_latch);
+        self.pattern_low_shift_reg =
+            (self.pattern_low_shift_reg & 0xFF00) | u16::from(self.pattern_low_latch);
+        self.pattern_high_shift_reg =
+            (self.pattern_high_shift_reg & 0xFF00) | u16::from(self.pattern_high_latch);
     }
 
-    pub fn load_attribute_bit_latch(&mut self, coarse_x_bit: u8, coarse_y_bit: u8) -> Result<(), String> {
+    pub fn load_attribute_bit_latch(
+        &mut self,
+        coarse_x_bit: u8,
+        coarse_y_bit: u8,
+    ) -> Result<(), String> {
         // Mimic the multiplexer
         match (coarse_y_bit, coarse_x_bit) {
             (0, 0) => {
                 self.attribute_bot_latch = self.attribute_next_tile_data_latch & 0x01;
                 self.attribute_top_latch = (self.attribute_next_tile_data_latch >> 1) & 0x01;
                 Ok(())
-            },
+            }
             (0, 1) => {
                 self.attribute_bot_latch = (self.attribute_next_tile_data_latch >> 2) & 0x01;
                 self.attribute_top_latch = (self.attribute_next_tile_data_latch >> 3) & 0x01;
                 Ok(())
-            },
+            }
             (1, 0) => {
                 self.attribute_bot_latch = (self.attribute_next_tile_data_latch >> 4) & 0x01;
                 self.attribute_top_latch = (self.attribute_next_tile_data_latch >> 5) & 0x01;
                 Ok(())
-            },
+            }
             (1, 1) => {
                 self.attribute_bot_latch = (self.attribute_next_tile_data_latch >> 6) & 0x01;
                 self.attribute_top_latch = (self.attribute_next_tile_data_latch >> 7) & 0x01;
                 Ok(())
             }
-            _ => Err(format!("Coarse bits are not given in bit form: coarse_x_bit: {} coarse_y_bit: {}", coarse_x_bit, coarse_y_bit))
+            _ => Err(format!(
+                "Coarse bits are not given in bit form: coarse_x_bit: {} coarse_y_bit: {}",
+                coarse_x_bit, coarse_y_bit
+            )),
         }
     }
 }
@@ -133,14 +142,14 @@ mod tests {
     fn internal_fixture() -> BackgroundRenderingUnit {
         let mut internals = BackgroundRenderingUnit::new();
 
-        internals.pattern_low_shift_reg  = 0b1001_1011_0111_1111;
+        internals.pattern_low_shift_reg = 0b1001_1011_0111_1111;
         internals.pattern_high_shift_reg = 0b1011_1000_0010_0000;
 
         internals.attribute_bot_shift_reg = 0b1111_0000;
         internals.attribute_top_shift_reg = 0b0000_0000;
         internals.attribute_bot_latch = 0b0000_0001;
         internals.attribute_top_latch = 0b0000_0001;
-        
+
         internals
     }
 
@@ -151,7 +160,7 @@ mod tests {
         // Assert one shift
         internals.shift_pattern_registers();
         internals.shift_attribute_registers();
-        assert_eq!(internals.pattern_low_shift_reg,  0b0011_0110_1111_1110);
+        assert_eq!(internals.pattern_low_shift_reg, 0b0011_0110_1111_1110);
         assert_eq!(internals.pattern_high_shift_reg, 0b0111_0000_0100_0001);
         assert_eq!(internals.attribute_bot_shift_reg, 0b1110_0001);
         assert_eq!(internals.attribute_top_shift_reg, 0b0000_0001);
@@ -166,7 +175,7 @@ mod tests {
             internals.shift_attribute_registers();
         }
 
-        assert_eq!(internals.pattern_low_shift_reg,  0b0111_1111_0000_0000);
+        assert_eq!(internals.pattern_low_shift_reg, 0b0111_1111_0000_0000);
         assert_eq!(internals.pattern_high_shift_reg, 0b0010_0000_1111_1111);
         assert_eq!(internals.attribute_bot_shift_reg, 0b0000_1111);
         assert_eq!(internals.attribute_top_shift_reg, 0b0000_1111);
@@ -181,16 +190,16 @@ mod tests {
             internals.shift_pattern_registers();
         }
 
-        assert_eq!(internals.pattern_low_shift_reg,  0b0111_1111_0000_0000);
+        assert_eq!(internals.pattern_low_shift_reg, 0b0111_1111_0000_0000);
         assert_eq!(internals.pattern_high_shift_reg, 0b0010_0000_1111_1111);
 
         // See if latch is filled properly
-        internals.pattern_low_latch  = 0b1010_0101;
+        internals.pattern_low_latch = 0b1010_0101;
         internals.pattern_high_latch = 0b0101_1010;
 
         // See if pattern is loaded correctly
         internals.load_pattern_latch_into_register();
-        assert_eq!(internals.pattern_low_shift_reg,  0b0111_1111_1010_0101);
+        assert_eq!(internals.pattern_low_shift_reg, 0b0111_1111_1010_0101);
         assert_eq!(internals.pattern_high_shift_reg, 0b0010_0000_0101_1010);
     }
 

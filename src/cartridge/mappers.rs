@@ -1,4 +1,3 @@
-
 /***
  * Mapper trait declaration
  */
@@ -8,16 +7,18 @@ automod::dir!("src/cartridge/mappers");
 /// Helper function for mappers to ensure ROM sizes don't go past their limits
 pub fn check_size(name: &str, size: usize, max_size: usize) -> Result<(), String> {
     if size > max_size {
-        Err(format!("{name} size is outside of maximum for this mapper: {size} > {max_size}"))
+        Err(format!(
+            "{name} size is outside of maximum for this mapper: {size} > {max_size}"
+        ))
     } else {
         Ok(())
     }
 }
 
 pub trait Mapper: std::fmt::Debug {
-    /// Wrapper function to capture CPU reads to PRG_ROM and PRG_RAM. The raw CPU 
-    /// read address must be preserved in the addr argument (e.g a 0x8000 should 
-    /// be passed in as 0x8000 rather than 0x0000). Structs that implement this 
+    /// Wrapper function to capture CPU reads to PRG_ROM and PRG_RAM. The raw CPU
+    /// read address must be preserved in the addr argument (e.g a 0x8000 should
+    /// be passed in as 0x8000 rather than 0x0000). Structs that implement this
     /// function will handle this offset accordingly.
     fn cpu_read(&self, addr: u16) -> Result<u8, String>;
 
@@ -25,9 +26,9 @@ pub trait Mapper: std::fmt::Debug {
     /// often used in bank switching; mapper controls the behavior of this.
     fn cpu_write(&mut self, addr: u16, value: u8) -> Result<(), String>;
 
-    /// Wrapper function to capture PPU reads to CHR_ROM and CHR_RAM. The raw PPU 
-    /// read address must be preserved in the addr argument (e.g a 0x3000 should 
-    /// be passed in as 0x3000 rather than 0x1000). Structs that implement this 
+    /// Wrapper function to capture PPU reads to CHR_ROM and CHR_RAM. The raw PPU
+    /// read address must be preserved in the addr argument (e.g a 0x3000 should
+    /// be passed in as 0x3000 rather than 0x1000). Structs that implement this
     /// function will handle this offset accordingly.
     fn ppu_read(&self, addr: u16) -> Result<u8, String>;
 
@@ -37,7 +38,7 @@ pub trait Mapper: std::fmt::Debug {
 }
 
 pub fn choose_mapper(
-    mapper_number: u16, 
+    mapper_number: u16,
     submapper_number: u8,
     prg_rom: Vec<u8>,
     chr_rom: Vec<u8>,
@@ -48,8 +49,13 @@ pub fn choose_mapper(
     trainer_data: Option<Vec<u8>>,
 ) -> Result<Box<dyn Mapper>, String> {
     match (mapper_number, submapper_number) {
-        (0, 0) => Ok(Box::new(nrom::NROM::new(prg_rom, chr_rom, prg_ram, trainer_data)?)),
-        _ => Err(format!("Invalid mapper number: {mapper_number}"))
+        (0, 0) => Ok(Box::new(nrom::NROM::new(
+            prg_rom,
+            chr_rom,
+            prg_ram,
+            trainer_data,
+        )?)),
+        _ => Err(format!("Invalid mapper number: {mapper_number}")),
     }
 }
 

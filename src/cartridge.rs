@@ -7,12 +7,13 @@ pub mod mappers;
 use mappers::Mapper;
 use mappers::choose_mapper;
 
-use crate::cartridge::{NametableArrangement::{Horizontal, Vertical}};
+use crate::cartridge::NametableArrangement::{Horizontal, Vertical};
 
 // TODO: Keep this here, move it somewhere else later
 #[derive(Debug)]
 pub enum NametableArrangement {
-    Vertical, Horizontal
+    Vertical,
+    Horizontal,
 }
 
 #[derive(Debug)]
@@ -32,51 +33,84 @@ impl Cartridge {
     /// Loads a iNES compatible ROM into memory
     pub fn from_ines(rom: &[u8]) -> Result<Self, String> {
         // Check for the minimum size of 16 bytes (must at least contain the iNES header)
-        if rom.len() < 16 { return Err(format!("ROM is not of minimum size: {} bytes", rom.len())); }
+        if rom.len() < 16 {
+            return Err(format!("ROM is not of minimum size: {} bytes", rom.len()));
+        }
 
         // Check if magic header is there
-        if rom[..4] != *b"NES\x1A" {return Err(format!("ROM contains an invalid header (not $4E $45 $53 $1A)"));}
+        if rom[..4] != *b"NES\x1A" {
+            return Err(format!(
+                "ROM contains an invalid header (not $4E $45 $53 $1A)"
+            ));
+        }
 
         // Decode flag 6
-        let nametable_arrangement = if rom[6] & 0x01 == 0x01 { Horizontal } else { Vertical };
+        let nametable_arrangement = if rom[6] & 0x01 == 0x01 {
+            Horizontal
+        } else {
+            Vertical
+        };
         let has_persistent_ram = rom[6] & 0x02 == 0x02;
         let has_trainer = rom[6] & 0x04 == 0x04;
         let ignore_mirroring = rom[6] & 0x08 == 0x08;
 
         // Get mapper
         let mapper = rom[7] & 0xF0 | (rom[6] & 0xF0) >> 4;
-        
+
         // Split parsing between NES and NES 2.0
-        if rom[7] & 0x0C == 0x08 { 
-            Cartridge::parse_ines_20(rom, nametable_arrangement, has_persistent_ram, has_trainer, ignore_mirroring, mapper) 
-        } else if rom[7] & 0x0C == 0x00 && rom[12..=15].iter().all(|&val| val == 0) { 
-            Cartridge::parse_ines(rom, nametable_arrangement, has_persistent_ram, has_trainer, ignore_mirroring, mapper) 
+        if rom[7] & 0x0C == 0x08 {
+            Cartridge::parse_ines_20(
+                rom,
+                nametable_arrangement,
+                has_persistent_ram,
+                has_trainer,
+                ignore_mirroring,
+                mapper,
+            )
+        } else if rom[7] & 0x0C == 0x00 && rom[12..=15].iter().all(|&val| val == 0) {
+            Cartridge::parse_ines(
+                rom,
+                nametable_arrangement,
+                has_persistent_ram,
+                has_trainer,
+                ignore_mirroring,
+                mapper,
+            )
         } else {
-            Cartridge::parse_archaic_ines(rom, nametable_arrangement, has_persistent_ram, has_trainer, ignore_mirroring, mapper)
+            Cartridge::parse_archaic_ines(
+                rom,
+                nametable_arrangement,
+                has_persistent_ram,
+                has_trainer,
+                ignore_mirroring,
+                mapper,
+            )
         }
     }
 
     fn parse_archaic_ines(
-        rom: &[u8], 
-        nametable_arrangement: NametableArrangement, 
-        has_persistent_ram: bool, 
-        has_trainer: bool, 
-        ignore_mirroring: bool, 
-        mapper: u8
+        rom: &[u8],
+        nametable_arrangement: NametableArrangement,
+        has_persistent_ram: bool,
+        has_trainer: bool,
+        ignore_mirroring: bool,
+        mapper: u8,
     ) -> Result<Self, String> {
         let prg_banks = rom[4];
         let chr_banks = rom[5];
-        
+
         // Get the size for each
         let prg_rom_size: usize = (prg_banks as usize) * 16 * 1024; // In 16kb units
         let prg_ram_size: usize = 8 * 1024; // Ignore byte 0
         let chr_rom_size: usize = (chr_banks as usize) * 8 * 1024;
         let chr_ram_size: usize = if chr_banks == 0 { 8 * 1024 } else { 0 }; // Defaults to 8192 if no chr rom specified
-        let trainer_size: usize = if has_trainer {512} else {0};
+        let trainer_size: usize = if has_trainer { 512 } else { 0 };
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err(format!("ROM is not of expected size. Check that the size matches what is defined in the header."));
+            return Err(format!(
+                "ROM is not of expected size. Check that the size matches what is defined in the header."
+            ));
         }
 
         // Extract ROM
@@ -85,20 +119,28 @@ impl Cartridge {
 
         let chr_rom_offset = prg_rom_offset + prg_rom_size;
         let chr_rom = rom[chr_rom_offset..chr_rom_offset + chr_rom_size].to_vec();
-        
+
         // Load in RAM (if present in .sav file) TODO
         let prg_ram = vec![0u8; prg_ram_size];
         let chr_ram = vec![0u8; chr_ram_size];
 
         // Overwrite PRG_RAM with trainer data (if available)
         // This occupies ram from $7000 - &71FF, so offset this by $6000
-        let mut trainer_data = if has_trainer { Some(rom[16..16 + trainer_size].to_vec()) } else { None };
-        let prg_ram_trainer_data = if prg_ram_size >= 0x1200 {trainer_data.take()} else {None};
+        let mut trainer_data = if has_trainer {
+            Some(rom[16..16 + trainer_size].to_vec())
+        } else {
+            None
+        };
+        let prg_ram_trainer_data = if prg_ram_size >= 0x1200 {
+            trainer_data.take()
+        } else {
+            None
+        };
 
-        Ok(Cartridge { 
-            nametable_arrangement: nametable_arrangement, 
+        Ok(Cartridge {
+            nametable_arrangement: nametable_arrangement,
             has_persistent_ram: has_persistent_ram,
-            ignore_mirroring: ignore_mirroring, 
+            ignore_mirroring: ignore_mirroring,
             mapper: choose_mapper(
                 u16::from(mapper & 0x0F),
                 0,
@@ -108,32 +150,39 @@ impl Cartridge {
                 chr_ram,
                 vec![],
                 vec![],
-                prg_ram_trainer_data)?,
-            trainer_data: trainer_data
+                prg_ram_trainer_data,
+            )?,
+            trainer_data: trainer_data,
         })
     }
 
     fn parse_ines(
-        rom: &[u8], 
-        nametable_arrangement: NametableArrangement, 
-        has_persistent_ram: bool, 
-        has_trainer: bool, 
-        ignore_mirroring: bool, 
-        mapper: u8
+        rom: &[u8],
+        nametable_arrangement: NametableArrangement,
+        has_persistent_ram: bool,
+        has_trainer: bool,
+        ignore_mirroring: bool,
+        mapper: u8,
     ) -> Result<Self, String> {
         let prg_banks = rom[4];
         let chr_banks = rom[5];
-        
+
         // Get the size for each
         let prg_rom_size: usize = (prg_banks as usize) * 16 * 1024; // In 16kb units
-        let prg_ram_size: usize = if rom[8] == 0x00 { 8 * 1024 } else { (rom[8] as usize) * 8 * 1024 }; // Defaults to 8192 if byte is 0
+        let prg_ram_size: usize = if rom[8] == 0x00 {
+            8 * 1024
+        } else {
+            (rom[8] as usize) * 8 * 1024
+        }; // Defaults to 8192 if byte is 0
         let chr_rom_size: usize = (chr_banks as usize) * 8 * 1024;
         let chr_ram_size: usize = if chr_banks == 0 { 8 * 1024 } else { 0 }; // Defaults to 8192 if no chr rom specified
-        let trainer_size: usize = if has_trainer {512} else {0};
+        let trainer_size: usize = if has_trainer { 512 } else { 0 };
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err(format!("ROM is not of expected size. Check that the size matches what is defined in the header."));
+            return Err(format!(
+                "ROM is not of expected size. Check that the size matches what is defined in the header."
+            ));
         }
 
         // Extract ROM
@@ -142,20 +191,28 @@ impl Cartridge {
 
         let chr_rom_offset = prg_rom_offset + prg_rom_size;
         let chr_rom = rom[chr_rom_offset..chr_rom_offset + chr_rom_size].to_vec();
-        
+
         // Load in RAM (if present in .sav file) TODO
         let prg_ram = vec![0u8; prg_ram_size];
         let chr_ram = vec![0u8; chr_ram_size];
 
         // Overwrite PRG_RAM with trainer data (if available)
         // This occupies ram from $7000 - &71FF, so offset this by $6000
-        let mut trainer_data = if has_trainer { Some(rom[16..16 + trainer_size].to_vec()) } else { None };
-        let prg_ram_trainer_data = if prg_ram_size >= 0x1200 {trainer_data.take()} else {None};
+        let mut trainer_data = if has_trainer {
+            Some(rom[16..16 + trainer_size].to_vec())
+        } else {
+            None
+        };
+        let prg_ram_trainer_data = if prg_ram_size >= 0x1200 {
+            trainer_data.take()
+        } else {
+            None
+        };
 
-        Ok(Cartridge { 
-            nametable_arrangement: nametable_arrangement, 
+        Ok(Cartridge {
+            nametable_arrangement: nametable_arrangement,
             has_persistent_ram: has_persistent_ram,
-            ignore_mirroring: ignore_mirroring, 
+            ignore_mirroring: ignore_mirroring,
             mapper: choose_mapper(
                 u16::from(mapper),
                 0,
@@ -165,8 +222,9 @@ impl Cartridge {
                 chr_ram,
                 vec![],
                 vec![],
-                prg_ram_trainer_data)?,
-            trainer_data: trainer_data
+                prg_ram_trainer_data,
+            )?,
+            trainer_data: trainer_data,
         })
     }
 
@@ -176,32 +234,50 @@ impl Cartridge {
         has_persistent_ram: bool,
         has_trainer: bool,
         ignore_mirroring: bool,
-        mapper: u8
+        mapper: u8,
     ) -> Result<Self, String> {
         // Get size for all banks
-        let prg_rom_size: usize = if rom[9] & 0x0F == 0x0F { 
-            Cartridge::exponent_size(rom[4])? 
+        let prg_rom_size: usize = if rom[9] & 0x0F == 0x0F {
+            Cartridge::exponent_size(rom[4])?
         } else {
             let size = (u16::from(rom[9] & 0x0F) << 8) | u16::from(rom[4]);
-            usize::from(size) * 16 * 1024 
+            usize::from(size) * 16 * 1024
         };
 
-        let chr_rom_size: usize = if rom[9] & 0xF0 == 0xF0 { 
-            Cartridge::exponent_size(rom[5])? 
+        let chr_rom_size: usize = if rom[9] & 0xF0 == 0xF0 {
+            Cartridge::exponent_size(rom[5])?
         } else {
             let size = (u16::from(rom[9] & 0xF0) << 4) | u16::from(rom[5]);
-            usize::from(size) * 8 * 1024 
+            usize::from(size) * 8 * 1024
         };
 
-        let prg_ram_size: usize = if rom[10] & 0x0F == 0 { 0 } else { 64 << usize::from(rom[10] & 0x0F) };
-        let prg_nvram_size: usize = if rom[10] >> 4 == 0 { 0 } else { 64 << usize::from(rom[10] >> 4) };
-        let chr_ram_size: usize = if rom[11] & 0x0F == 0 { 0 } else { 64 << usize::from(rom[11] & 0x0F) };
-        let chr_nvram_size: usize = if rom[11] >> 4 == 0 { 0 } else { 64 << usize::from(rom[11] >> 4) };
-        let trainer_size: usize = if has_trainer {512} else {0};
+        let prg_ram_size: usize = if rom[10] & 0x0F == 0 {
+            0
+        } else {
+            64 << usize::from(rom[10] & 0x0F)
+        };
+        let prg_nvram_size: usize = if rom[10] >> 4 == 0 {
+            0
+        } else {
+            64 << usize::from(rom[10] >> 4)
+        };
+        let chr_ram_size: usize = if rom[11] & 0x0F == 0 {
+            0
+        } else {
+            64 << usize::from(rom[11] & 0x0F)
+        };
+        let chr_nvram_size: usize = if rom[11] >> 4 == 0 {
+            0
+        } else {
+            64 << usize::from(rom[11] >> 4)
+        };
+        let trainer_size: usize = if has_trainer { 512 } else { 0 };
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err(format!("ROM is not of expected size. Check that the size matches what is defined in the header."));
+            return Err(format!(
+                "ROM is not of expected size. Check that the size matches what is defined in the header."
+            ));
         }
 
         // Extract ROM
@@ -219,13 +295,21 @@ impl Cartridge {
 
         // Overwrite PRG_RAM with trainer data (if available)
         // This occupies ram from $7000 - &71FF, so offset this by $6000
-        let mut trainer_data = if has_trainer { Some(rom[16..16 + trainer_size].to_vec()) } else { None };
-        let prg_ram_trainer_data = if prg_ram_size >= 0x1200 {trainer_data.take()} else {None};
+        let mut trainer_data = if has_trainer {
+            Some(rom[16..16 + trainer_size].to_vec())
+        } else {
+            None
+        };
+        let prg_ram_trainer_data = if prg_ram_size >= 0x1200 {
+            trainer_data.take()
+        } else {
+            None
+        };
 
-        Ok(Cartridge { 
-            nametable_arrangement: nametable_arrangement, 
+        Ok(Cartridge {
+            nametable_arrangement: nametable_arrangement,
             has_persistent_ram: has_persistent_ram,
-            ignore_mirroring: ignore_mirroring, 
+            ignore_mirroring: ignore_mirroring,
             mapper: choose_mapper(
                 u16::from(mapper),
                 0,
@@ -235,8 +319,9 @@ impl Cartridge {
                 chr_ram,
                 prg_nvram,
                 chr_nvram,
-                prg_ram_trainer_data)?,
-            trainer_data: None
+                prg_ram_trainer_data,
+            )?,
+            trainer_data: None,
         })
     }
 
@@ -244,8 +329,11 @@ impl Cartridge {
     fn exponent_size(byte: u8) -> Result<usize, String> {
         let exponent = u32::from(byte >> 2);
         let multiplier: usize = usize::from(byte & 0x03) * 2 + 1;
-        let base = 1usize.checked_shl(exponent).ok_or("ROM size exponent does not fit system usize.")?;
-        base.checked_mul(multiplier).ok_or("ROM size does not fit usize".to_string())
+        let base = 1usize
+            .checked_shl(exponent)
+            .ok_or("ROM size exponent does not fit system usize.")?;
+        base.checked_mul(multiplier)
+            .ok_or("ROM size does not fit usize".to_string())
     }
 
     /// Saves the contents of the PRG and CHR ram
@@ -354,7 +442,10 @@ mod tests {
 
         assert_eq!(cart.cpu_read(0x8000).unwrap(), 0x22);
         assert_eq!(cart.ppu_read(0x0000).unwrap(), 0x33);
-        assert!(matches!(cart.nametable_arrangement, NametableArrangement::Vertical));
+        assert!(matches!(
+            cart.nametable_arrangement,
+            NametableArrangement::Vertical
+        ));
         assert!(!cart.has_persistent_ram);
         assert!(!cart.ignore_mirroring);
 
@@ -364,7 +455,10 @@ mod tests {
 
         assert_eq!(cart.cpu_read(0x8000).unwrap(), 0x22);
         assert_eq!(cart.ppu_read(0x0000).unwrap(), 0x33);
-        assert!(matches!(cart.nametable_arrangement, NametableArrangement::Horizontal));
+        assert!(matches!(
+            cart.nametable_arrangement,
+            NametableArrangement::Horizontal
+        ));
         assert!(cart.has_persistent_ram);
         assert!(cart.ignore_mirroring);
     }
@@ -513,7 +607,10 @@ mod tests {
             let rom = ines_image(INES_MAGIC, u8::MAX, 1, 0, None, 0x22, 0x33);
             let err = Cartridge::from_ines(&rom).unwrap_err();
             let expected = usize::from(u8::MAX) * PRG_BANK_SIZE;
-            assert!(err.contains("PRG_ROM") && err.contains(&expected.to_string()), "{err}");
+            assert!(
+                err.contains("PRG_ROM") && err.contains(&expected.to_string()),
+                "{err}"
+            );
         }
 
         // Byte 5 maxes out at 255 x 8 KB. One PRG bank stays inside the NROM limit.
@@ -521,7 +618,10 @@ mod tests {
             let rom = ines_image(INES_MAGIC, 1, u8::MAX, 0, None, 0x22, 0x33);
             let err = Cartridge::from_ines(&rom).unwrap_err();
             let expected = usize::from(u8::MAX) * CHR_BANK_SIZE;
-            assert!(err.contains("CHR_ROM") && err.contains(&expected.to_string()), "{err}");
+            assert!(
+                err.contains("CHR_ROM") && err.contains(&expected.to_string()),
+                "{err}"
+            );
         }
     }
 

@@ -13,47 +13,47 @@ use super::CPU;
 // later instructions
 //===================================================================
 
-
 // ------------------------------------------------------------------
 // ABSOLUTE ADDRESSING
 
 ///
 /// Performs read operations for absolute addressing.
-/// 
-pub(super) fn absolute_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn absolute_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
-    move |cpu| {
-        match cpu.cycle_step {
-            2 => {
-                cpu.low_buffer = cpu.fetch()?;
-                cpu.step_cycle();
-                Ok(())
-            }
-            3 => {
-                cpu.high_buffer = cpu.fetch()?;
-                cpu.step_cycle();
-                Ok(())
-            }
-            4 => {
-                cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(cpu.target_addr)?;
-                operation(cpu, value);
-                cpu.finish_instruction()?;
-                Ok(())
-            }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+    move |cpu| match cpu.cycle_step {
+        2 => {
+            cpu.low_buffer = cpu.fetch()?;
+            cpu.step_cycle();
+            Ok(())
         }
+        3 => {
+            cpu.high_buffer = cpu.fetch()?;
+            cpu.step_cycle();
+            Ok(())
+        }
+        4 => {
+            cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
+            let value = cpu.read(cpu.target_addr)?;
+            operation(cpu, value);
+            cpu.finish_instruction()?;
+            Ok(())
+        }
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
 ///
 /// Performs read/modify/write operations for absolute addressing.
-/// 
-pub(super) fn absolute_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn absolute_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -86,7 +86,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -94,32 +97,33 @@ where
 ///
 /// Performs write operations for absolute addressing.
 /// Operation returns the value of the register (STA, STX, ...)
-/// 
+///
 pub(super) fn absolute_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU) -> u8
+    F: Fn(&mut CPU) -> u8,
 {
-    move |cpu| {
-        match cpu.cycle_step {
-            2 => {
-                cpu.low_buffer = cpu.fetch()?;
-                cpu.step_cycle();
-                Ok(())
-            }
-            3 => {
-                cpu.high_buffer = cpu.fetch()?;
-                cpu.step_cycle();
-                Ok(())
-            }
-            4 => {
-                cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let register = operation(cpu);
-                cpu.write(cpu.target_addr, register)?;
-                cpu.finish_instruction()?;
-                Ok(())
-            }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+    move |cpu| match cpu.cycle_step {
+        2 => {
+            cpu.low_buffer = cpu.fetch()?;
+            cpu.step_cycle();
+            Ok(())
         }
+        3 => {
+            cpu.high_buffer = cpu.fetch()?;
+            cpu.step_cycle();
+            Ok(())
+        }
+        4 => {
+            cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
+            let register = operation(cpu);
+            cpu.write(cpu.target_addr, register)?;
+            cpu.finish_instruction()?;
+            Ok(())
+        }
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -128,35 +132,36 @@ where
 
 ///
 /// Performs read operations for zero-page addressing.
-/// 
-pub(super) fn zero_page_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn zero_page_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
-    move |cpu| {
-        match cpu.cycle_step {
-            2 => {
-                cpu.low_buffer = cpu.fetch()?;
-                cpu.step_cycle();
-                Ok(())
-            }
-            3 => {
-                let value = cpu.read(u16::from(cpu.low_buffer))?;
-                operation(cpu, value);
-                cpu.finish_instruction()?;
-                Ok(())
-            }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+    move |cpu| match cpu.cycle_step {
+        2 => {
+            cpu.low_buffer = cpu.fetch()?;
+            cpu.step_cycle();
+            Ok(())
         }
+        3 => {
+            let value = cpu.read(u16::from(cpu.low_buffer))?;
+            operation(cpu, value);
+            cpu.finish_instruction()?;
+            Ok(())
+        }
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
 ///
 /// Performs read/modify/write operations for zero-page addressing.
-/// 
-pub(super) fn zero_page_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn zero_page_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -184,33 +189,37 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs write operations for zero-page addressing.
-/// 
-pub(super) fn zero_page_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU) -> u8
+///
+pub(super) fn zero_page_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU) -> u8,
 {
-    move |cpu| {
-        match cpu.cycle_step {
-            2 => {
-                cpu.low_buffer = cpu.fetch()?;
-                cpu.step_cycle();
-                Ok(())
-            }
-            3 => {
-                let register = operation(cpu);
-                cpu.write(u16::from(cpu.low_buffer), register)?;
-                cpu.finish_instruction()?;
-                Ok(())
-            }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+    move |cpu| match cpu.cycle_step {
+        2 => {
+            cpu.low_buffer = cpu.fetch()?;
+            cpu.step_cycle();
+            Ok(())
         }
+        3 => {
+            let register = operation(cpu);
+            cpu.write(u16::from(cpu.low_buffer), register)?;
+            cpu.finish_instruction()?;
+            Ok(())
+        }
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 // ------------------------------------------------------------------
@@ -218,10 +227,10 @@ where
 
 ///
 /// Performs read operations for zero-page indexed x addressing.
-/// 
-pub(super) fn zero_page_indexed_x_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn zero_page_indexed_x_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -244,17 +253,22 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs read/modify/write operations for zero-page indexed x addressing.
-/// 
-pub(super) fn zero_page_indexed_x_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn zero_page_indexed_x_addr_rmw<F>(
+    operation: F,
+) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -289,17 +303,20 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs write operations for zero-page indexed x addressing.
-/// 
-pub(super) fn zero_page_indexed_x_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU) -> u8
+///
+pub(super) fn zero_page_indexed_x_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -322,7 +339,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -332,10 +352,10 @@ where
 
 ///
 /// Performs read operations for zero-page indexed y addressing.
-/// 
-pub(super) fn zero_page_indexed_y_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn zero_page_indexed_y_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -358,17 +378,22 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs read/modify/write operations for zero-page indexed y addressing.
-/// 
-pub(super) fn zero_page_indexed_y_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn zero_page_indexed_y_addr_rmw<F>(
+    operation: F,
+) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -403,17 +428,20 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs write operations for zero-page indexed y addressing.
-/// 
-pub(super) fn zero_page_indexed_y_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU) -> u8
+///
+pub(super) fn zero_page_indexed_y_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -436,7 +464,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -446,10 +477,10 @@ where
 
 ///
 /// Performs read operations for absolute indexed X addressing.
-/// 
-pub(super) fn absolute_indexed_x_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn absolute_indexed_x_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -468,7 +499,7 @@ where
             4 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
                 let value = cpu.read(cpu.target_addr)?;
-                
+
                 // If page boundary cross, overflow and re-read later
                 if cpu.page_boundary_cross {
                     cpu.high_buffer = cpu.high_buffer.wrapping_add(1);
@@ -487,17 +518,22 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs read/modify/write operations for absolute indexed X addressing.
-/// 
-pub(super) fn absolute_indexed_x_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn absolute_indexed_x_addr_rmw<F>(
+    operation: F,
+) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -544,7 +580,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -552,10 +591,10 @@ where
 ///
 /// Performs write operations for absolute indexed X addressing.
 /// Operation returns the value of the register (STA, STX, ...)
-/// 
+///
 pub(super) fn absolute_indexed_x_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU) -> u8
+    F: Fn(&mut CPU) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -590,7 +629,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -600,10 +642,10 @@ where
 
 ///
 /// Performs read operations for absolute indexed Y addressing.
-/// 
-pub(super) fn absolute_indexed_y_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn absolute_indexed_y_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -622,7 +664,7 @@ where
             4 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
                 let value = cpu.read(cpu.target_addr)?;
-                
+
                 // If page boundary cross, overflow and re-read later
                 if cpu.page_boundary_cross {
                     cpu.high_buffer = cpu.high_buffer.wrapping_add(1);
@@ -641,17 +683,22 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs read/modify/write operations for absolute indexed Y addressing.
-/// 
-pub(super) fn absolute_indexed_y_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn absolute_indexed_y_addr_rmw<F>(
+    operation: F,
+) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -698,7 +745,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -706,10 +756,10 @@ where
 ///
 /// Performs write operations for absolute indexed Y addressing.
 /// Operation returns the value of the register (STA, STX, ...)
-/// 
+///
 pub(super) fn absolute_indexed_y_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU) -> u8
+    F: Fn(&mut CPU) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -744,7 +794,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -754,10 +807,10 @@ where
 
 ///
 /// Performs read operations for indexed indirect addressing.
-/// 
-pub(super) fn indexed_indirect_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn indexed_indirect_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -793,17 +846,20 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs read/modify/write operations for indexed indirect addressing.
-/// 
-pub(super) fn indexed_indirect_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn indexed_indirect_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -851,17 +907,20 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs write operations for indexed indirect addressing.
-/// 
-pub(super) fn indexed_indirect_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU) -> u8
+///
+pub(super) fn indexed_indirect_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -897,7 +956,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -907,10 +969,10 @@ where
 
 ///
 /// Performs read operations for indirect indexed addressing.
-/// 
-pub(super) fn indirect_indexed_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> ()
+///
+pub(super) fn indirect_indexed_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -935,7 +997,7 @@ where
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
                 let value = cpu.read(cpu.target_addr)?;
-                
+
                 // If page boundary cross, overflow and re-read later
                 if cpu.page_boundary_cross {
                     cpu.high_buffer = cpu.high_buffer.wrapping_add(1);
@@ -954,17 +1016,20 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs read/modify/write operations for indirect indexed addressing.
-/// 
-pub(super) fn indirect_indexed_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU, u8) -> u8
+///
+pub(super) fn indirect_indexed_addr_rmw<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -1018,17 +1083,20 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
 
 ///
 /// Performs write operations for indirect indexed addressing.
-/// 
-pub(super) fn indirect_indexed_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String> 
-where 
-    F: Fn(&mut CPU) -> u8
+///
+pub(super) fn indirect_indexed_addr_w<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
+where
+    F: Fn(&mut CPU) -> u8,
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -1070,7 +1138,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -1080,21 +1151,22 @@ where
 
 ///
 /// Performs read operation with immediate addressing
-/// 
+///
 pub(super) fn immediate_addr<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
-where 
-    F: Fn(&mut CPU, u8) -> ()
+where
+    F: Fn(&mut CPU, u8) -> (),
 {
-    move |cpu| {
-        match cpu.cycle_step {
-            2 => {
-                let value = cpu.fetch()?;
-                operation(cpu, value);
-                cpu.finish_instruction()?;
-                Ok(())
-            }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+    move |cpu| match cpu.cycle_step {
+        2 => {
+            let value = cpu.fetch()?;
+            operation(cpu, value);
+            cpu.finish_instruction()?;
+            Ok(())
         }
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -1103,38 +1175,40 @@ where
 
 ///
 /// Performs read operation with accumulator addressing
-/// 
+///
 pub(super) fn accumulator_addr<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
-where 
-    F: Fn(&mut CPU, u8) -> u8
+where
+    F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu| {
-        match cpu.cycle_step {
-            2 => {
-                cpu.read(cpu.pc)?;
-                cpu.a = operation(cpu, cpu.a);
-                cpu.finish_instruction()?;
-                Ok(())
-            }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+    move |cpu| match cpu.cycle_step {
+        2 => {
+            cpu.read(cpu.pc)?;
+            cpu.a = operation(cpu, cpu.a);
+            cpu.finish_instruction()?;
+            Ok(())
         }
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
 pub(super) fn implied_addr<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
-where 
-    F: Fn(&mut CPU) -> ()
+where
+    F: Fn(&mut CPU) -> (),
 {
-    move |cpu| {
-        match cpu.cycle_step {
-            2 => {
-                cpu.read(cpu.pc)?;
-                operation(cpu);
-                cpu.finish_instruction()?;
-                Ok(())
-            }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+    move |cpu| match cpu.cycle_step {
+        2 => {
+            cpu.read(cpu.pc)?;
+            operation(cpu);
+            cpu.finish_instruction()?;
+            Ok(())
         }
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -1143,16 +1217,16 @@ where
 
 ///
 /// Performs branch operations with relative addressing
-/// 
+///
 pub(super) fn relative_addr<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
-where 
-    F: Fn(&mut CPU) -> bool
+where
+    F: Fn(&mut CPU) -> bool,
 {
     move |cpu| {
         match cpu.cycle_step {
             2 => {
                 cpu.low_buffer = cpu.fetch()?;
-                
+
                 // Check if branched
                 if operation(cpu) {
                     cpu.step_cycle();
@@ -1187,7 +1261,10 @@ where
                 cpu.finish_instruction()?;
                 Ok(())
             }
-            _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+            _ => Err(format!(
+                "cpu.cycle_step outside of its expected range: {}",
+                cpu.cycle_step
+            )),
         }
     }
 }
@@ -1195,7 +1272,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cpu::{test_cartridge, test_ppu, CPU, cpubus::CPUBus};
+    use crate::cpu::{CPU, cpubus::CPUBus, test_cartridge, test_ppu};
     use std::cell::Cell;
 
     #[test]

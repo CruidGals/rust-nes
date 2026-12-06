@@ -1,16 +1,19 @@
 pub mod cpubus;
+pub mod dma;
 pub mod instruction_template;
 pub mod instructions;
-pub mod dma;
 
 #[cfg(test)]
-use crate::{cartridge::Cartridge, ppu::{PPU, ppubus::PPUBus}};
+use crate::{
+    cartridge::Cartridge,
+    ppu::{PPU, ppubus::PPUBus},
+};
 /***
  * Business logic for the 6502 CPU
  */
 use crate::{cpu::dma::DMA, util::logger::Logger};
-use cpubus::CPUBus;
 use bitflags::bitflags;
+use cpubus::CPUBus;
 use std::{cell::RefCell, error::Error, rc::Rc};
 
 bitflags! {
@@ -29,21 +32,21 @@ bitflags! {
 #[derive(Debug)]
 pub struct CPU {
     /* Registers */
-    pub a: u8, /* Accumulator */
-    pub x: u8, /* X-Indexed register */
-    pub y: u8, /* Y-Indexed register */
-    pub pc: u16, /* Program Counter */
-    pub sp: u8, /* Stack Pointer */
+    pub a: u8,             /* Accumulator */
+    pub x: u8,             /* X-Indexed register */
+    pub y: u8,             /* Y-Indexed register */
+    pub pc: u16,           /* Program Counter */
+    pub sp: u8,            /* Stack Pointer */
     pub p: StatusRegister, /* Status register */
 
     /* Instruction specific */
-    curr_opcode: Option<fn(&mut CPU) -> Result<(), String>>,  /* opcode that is being done (in function form) */
-    pub cycle_step: u8, /* cycle that opcode is on */
-    pub low_buffer: u8, /* low read buffer when grabbing value */
-    pub high_buffer: u8, /* high read buffer when grabbing value */
+    curr_opcode: Option<fn(&mut CPU) -> Result<(), String>>, /* opcode that is being done (in function form) */
+    pub cycle_step: u8,                                      /* cycle that opcode is on */
+    pub low_buffer: u8,            /* low read buffer when grabbing value */
+    pub high_buffer: u8,           /* high read buffer when grabbing value */
     pub page_boundary_cross: bool, /* checks if crossed page boundary */
-    pub target_addr: u16, /* store addr for later use during write instructions */
-    pub alu_buffer: u8, /* buffer used to perform ops with ALU */
+    pub target_addr: u16,          /* store addr for later use during write instructions */
+    pub alu_buffer: u8,            /* buffer used to perform ops with ALU */
 
     /* Debug */
     pub cycle_count: i32,
@@ -84,7 +87,7 @@ impl CPU {
             logger: logger,
 
             dma: DMA::new(),
-            bus: cpu_bus
+            bus: cpu_bus,
         })
     }
 
@@ -101,7 +104,15 @@ impl CPU {
             self.curr_opcode = self.choose_opcode(opcode);
             // Debug
             if let Some(logger) = &mut self.logger {
-                logger.reset_cpu_state(self.pc, self.a, self.x, self.y, self.p.bits() | 0x20, self.sp, self.cycle_count);
+                logger.reset_cpu_state(
+                    self.pc,
+                    self.a,
+                    self.x,
+                    self.y,
+                    self.p.bits() | 0x20,
+                    self.sp,
+                    self.cycle_count,
+                );
                 logger.add_opcode(opcode);
             }
 
@@ -116,11 +127,13 @@ impl CPU {
 
     ///
     /// Creates the instruction given opcode.
-    /// 
+    ///
     fn choose_opcode(&mut self, opcode: u8) -> Option<fn(&mut CPU) -> Result<(), String>> {
         match opcode {
             0x00 => Some(|cpu| instructions::brk_op(cpu)),
-            0x01 => Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::ora_op)(cpu)),
+            0x01 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::ora_op)(cpu))
+            }
             0x02 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x03 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x04 => todo!("Unimplemented opcode: {:#04X}", opcode),
@@ -136,23 +149,37 @@ impl CPU {
             0x0E => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::asl_op)(cpu)),
             0x0F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x10 => Some(|cpu| instruction_template::relative_addr(instructions::bpl_op)(cpu)),
-            0x11 => Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::ora_op)(cpu)),
+            0x11 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::ora_op)(cpu))
+            }
             0x12 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x13 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x14 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x15 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::ora_op)(cpu)),
-            0x16 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_rmw(instructions::asl_op)(cpu)),
+            0x15 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::ora_op)(cpu)
+            }),
+            0x16 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_rmw(instructions::asl_op)(cpu)
+            }),
             0x17 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x18 => Some(|cpu| instruction_template::implied_addr(instructions::clc_op)(cpu)),
-            0x19 => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::ora_op)(cpu)),
+            0x19 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::ora_op)(cpu)
+            }),
             0x1A => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x1B => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x1C => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x1D => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::ora_op)(cpu)),
-            0x1E => Some(|cpu| instruction_template::absolute_indexed_x_addr_rmw(instructions::asl_op)(cpu)),
+            0x1D => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::ora_op)(cpu)
+            }),
+            0x1E => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_rmw(instructions::asl_op)(cpu)
+            }),
             0x1F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x20 => Some(|cpu| instructions::jsr_op(cpu)),
-            0x21 => Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::and_op)(cpu)),
+            0x21 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::and_op)(cpu))
+            }
             0x22 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x23 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x24 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::bit_op)(cpu)),
@@ -168,23 +195,37 @@ impl CPU {
             0x2E => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::rol_op)(cpu)),
             0x2F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x30 => Some(|cpu| instruction_template::relative_addr(instructions::bmi_op)(cpu)),
-            0x31 => Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::and_op)(cpu)),
+            0x31 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::and_op)(cpu))
+            }
             0x32 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x33 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x34 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x35 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::and_op)(cpu)),
-            0x36 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_rmw(instructions::rol_op)(cpu)),
+            0x35 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::and_op)(cpu)
+            }),
+            0x36 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_rmw(instructions::rol_op)(cpu)
+            }),
             0x37 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x38 => Some(|cpu| instruction_template::implied_addr(instructions::sec_op)(cpu)),
-            0x39 => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::and_op)(cpu)),
+            0x39 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::and_op)(cpu)
+            }),
             0x3A => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x3B => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x3C => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x3D => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::and_op)(cpu)),
-            0x3E => Some(|cpu| instruction_template::absolute_indexed_x_addr_rmw(instructions::rol_op)(cpu)),
+            0x3D => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::and_op)(cpu)
+            }),
+            0x3E => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_rmw(instructions::rol_op)(cpu)
+            }),
             0x3F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x40 => Some(|cpu| instructions::rti_op(cpu)),
-            0x41 => Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::eor_op)(cpu)),
+            0x41 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::eor_op)(cpu))
+            }
             0x42 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x43 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x44 => todo!("Unimplemented opcode: {:#04X}", opcode),
@@ -200,23 +241,37 @@ impl CPU {
             0x4E => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::lsr_op)(cpu)),
             0x4F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x50 => Some(|cpu| instruction_template::relative_addr(instructions::bvc_op)(cpu)),
-            0x51 => Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::eor_op)(cpu)),
+            0x51 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::eor_op)(cpu))
+            }
             0x52 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x53 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x54 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x55 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::eor_op)(cpu)),
-            0x56 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_rmw(instructions::lsr_op)(cpu)),
+            0x55 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::eor_op)(cpu)
+            }),
+            0x56 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_rmw(instructions::lsr_op)(cpu)
+            }),
             0x57 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x58 => Some(|cpu| instruction_template::implied_addr(instructions::cli_op)(cpu)),
-            0x59 => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::eor_op)(cpu)),
+            0x59 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::eor_op)(cpu)
+            }),
             0x5A => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x5B => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x5C => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x5D => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::eor_op)(cpu)),
-            0x5E => Some(|cpu| instruction_template::absolute_indexed_x_addr_rmw(instructions::lsr_op)(cpu)),
+            0x5D => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::eor_op)(cpu)
+            }),
+            0x5E => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_rmw(instructions::lsr_op)(cpu)
+            }),
             0x5F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x60 => Some(|cpu| instructions::rts_op(cpu)),
-            0x61 => Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::adc_op)(cpu)),
+            0x61 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::adc_op)(cpu))
+            }
             0x62 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x63 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x64 => todo!("Unimplemented opcode: {:#04X}", opcode),
@@ -232,23 +287,37 @@ impl CPU {
             0x6E => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::ror_op)(cpu)),
             0x6F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x70 => Some(|cpu| instruction_template::relative_addr(instructions::bvs_op)(cpu)),
-            0x71 => Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::adc_op)(cpu)),
+            0x71 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::adc_op)(cpu))
+            }
             0x72 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x73 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x74 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x75 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::adc_op)(cpu)),
-            0x76 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_rmw(instructions::ror_op)(cpu)),
+            0x75 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::adc_op)(cpu)
+            }),
+            0x76 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_rmw(instructions::ror_op)(cpu)
+            }),
             0x77 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x78 => Some(|cpu| instruction_template::implied_addr(instructions::sei_op)(cpu)),
-            0x79 => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::adc_op)(cpu)),
+            0x79 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::adc_op)(cpu)
+            }),
             0x7A => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x7B => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x7C => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x7D => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::adc_op)(cpu)),
-            0x7E => Some(|cpu| instruction_template::absolute_indexed_x_addr_rmw(instructions::ror_op)(cpu)),
+            0x7D => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::adc_op)(cpu)
+            }),
+            0x7E => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_rmw(instructions::ror_op)(cpu)
+            }),
             0x7F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x80 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x81 => Some(|cpu| instruction_template::indexed_indirect_addr_w(instructions::sta_op)(cpu)),
+            0x81 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_w(instructions::sta_op)(cpu))
+            }
             0x82 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x83 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x84 => Some(|cpu| instruction_template::zero_page_addr_w(instructions::sty_op)(cpu)),
@@ -264,23 +333,37 @@ impl CPU {
             0x8E => Some(|cpu| instruction_template::absolute_addr_w(instructions::stx_op)(cpu)),
             0x8F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x90 => Some(|cpu| instruction_template::relative_addr(instructions::bcc_op)(cpu)),
-            0x91 => Some(|cpu| instruction_template::indirect_indexed_addr_w(instructions::sta_op)(cpu)),
+            0x91 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_w(instructions::sta_op)(cpu))
+            }
             0x92 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x93 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x94 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_w(instructions::sty_op)(cpu)),
-            0x95 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_w(instructions::sta_op)(cpu)),
-            0x96 => Some(|cpu| instruction_template::zero_page_indexed_y_addr_w(instructions::stx_op)(cpu)),
+            0x94 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_w(instructions::sty_op)(cpu)
+            }),
+            0x95 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_w(instructions::sta_op)(cpu)
+            }),
+            0x96 => Some(|cpu| {
+                instruction_template::zero_page_indexed_y_addr_w(instructions::stx_op)(cpu)
+            }),
             0x97 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x98 => Some(|cpu| instruction_template::implied_addr(instructions::tya_op)(cpu)),
-            0x99 => Some(|cpu| instruction_template::absolute_indexed_y_addr_w(instructions::sta_op)(cpu)),
+            0x99 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_w(instructions::sta_op)(cpu)
+            }),
             0x9A => Some(|cpu| instruction_template::implied_addr(instructions::txs_op)(cpu)),
             0x9B => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x9C => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x9D => Some(|cpu| instruction_template::absolute_indexed_x_addr_w(instructions::sta_op)(cpu)),
+            0x9D => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_w(instructions::sta_op)(cpu)
+            }),
             0x9E => todo!("Unimplemented opcode: {:#04X}", opcode),
             0x9F => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xA0 => Some(|cpu| instruction_template::immediate_addr(instructions::ldy_op)(cpu)),
-            0xA1 => Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::lda_op)(cpu)),
+            0xA1 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::lda_op)(cpu))
+            }
             0xA2 => Some(|cpu| instruction_template::immediate_addr(instructions::ldx_op)(cpu)),
             0xA3 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xA4 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::ldy_op)(cpu)),
@@ -296,23 +379,41 @@ impl CPU {
             0xAE => Some(|cpu| instruction_template::absolute_addr_r(instructions::ldx_op)(cpu)),
             0xAF => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xB0 => Some(|cpu| instruction_template::relative_addr(instructions::bcs_op)(cpu)),
-            0xB1 => Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::lda_op)(cpu)),
+            0xB1 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::lda_op)(cpu))
+            }
             0xB2 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xB3 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xB4 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::ldy_op)(cpu)),
-            0xB5 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::lda_op)(cpu)),
-            0xB6 => Some(|cpu| instruction_template::zero_page_indexed_y_addr_r(instructions::ldx_op)(cpu)),
+            0xB4 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::ldy_op)(cpu)
+            }),
+            0xB5 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::lda_op)(cpu)
+            }),
+            0xB6 => Some(|cpu| {
+                instruction_template::zero_page_indexed_y_addr_r(instructions::ldx_op)(cpu)
+            }),
             0xB7 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xB8 => Some(|cpu| instruction_template::implied_addr(instructions::clv_op)(cpu)),
-            0xB9 => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::lda_op)(cpu)),
+            0xB9 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::lda_op)(cpu)
+            }),
             0xBA => Some(|cpu| instruction_template::implied_addr(instructions::tsx_op)(cpu)),
             0xBB => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xBC => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::ldy_op)(cpu)),
-            0xBD => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::lda_op)(cpu)),
-            0xBE => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::ldx_op)(cpu)),
+            0xBC => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::ldy_op)(cpu)
+            }),
+            0xBD => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::lda_op)(cpu)
+            }),
+            0xBE => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::ldx_op)(cpu)
+            }),
             0xBF => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xC0 => Some(|cpu| instruction_template::immediate_addr(instructions::cpy_op)(cpu)),
-            0xC1 => Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::cmp_op)(cpu)),
+            0xC1 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::cmp_op)(cpu))
+            }
             0xC2 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xC3 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xC4 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::cpy_op)(cpu)),
@@ -328,23 +429,37 @@ impl CPU {
             0xCE => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::dec_op)(cpu)),
             0xCF => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xD0 => Some(|cpu| instruction_template::relative_addr(instructions::bne_op)(cpu)),
-            0xD1 => Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::cmp_op)(cpu)),
+            0xD1 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::cmp_op)(cpu))
+            }
             0xD2 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xD3 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xD4 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xD5 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::cmp_op)(cpu)),
-            0xD6 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_rmw(instructions::dec_op)(cpu)),
+            0xD5 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::cmp_op)(cpu)
+            }),
+            0xD6 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_rmw(instructions::dec_op)(cpu)
+            }),
             0xD7 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xD8 => Some(|cpu| instruction_template::implied_addr(instructions::cld_op)(cpu)),
-            0xD9 => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::cmp_op)(cpu)),
+            0xD9 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::cmp_op)(cpu)
+            }),
             0xDA => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xDB => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xDC => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xDD => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::cmp_op)(cpu)),
-            0xDE => Some(|cpu| instruction_template::absolute_indexed_x_addr_rmw(instructions::dec_op)(cpu)),
+            0xDD => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::cmp_op)(cpu)
+            }),
+            0xDE => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_rmw(instructions::dec_op)(cpu)
+            }),
             0xDF => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xE0 => Some(|cpu| instruction_template::immediate_addr(instructions::cpx_op)(cpu)),
-            0xE1 => Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::sbc_op)(cpu)),
+            0xE1 => {
+                Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::sbc_op)(cpu))
+            }
             0xE2 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xE3 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xE4 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::cpx_op)(cpu)),
@@ -360,20 +475,32 @@ impl CPU {
             0xEE => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::inc_op)(cpu)),
             0xEF => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xF0 => Some(|cpu| instruction_template::relative_addr(instructions::beq_op)(cpu)),
-            0xF1 => Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::sbc_op)(cpu)),
+            0xF1 => {
+                Some(|cpu| instruction_template::indirect_indexed_addr_r(instructions::sbc_op)(cpu))
+            }
             0xF2 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xF3 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xF4 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xF5 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_r(instructions::sbc_op)(cpu)),
-            0xF6 => Some(|cpu| instruction_template::zero_page_indexed_x_addr_rmw(instructions::inc_op)(cpu)),
+            0xF5 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_r(instructions::sbc_op)(cpu)
+            }),
+            0xF6 => Some(|cpu| {
+                instruction_template::zero_page_indexed_x_addr_rmw(instructions::inc_op)(cpu)
+            }),
             0xF7 => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xF8 => Some(|cpu| instruction_template::implied_addr(instructions::sed_op)(cpu)),
-            0xF9 => Some(|cpu| instruction_template::absolute_indexed_y_addr_r(instructions::sbc_op)(cpu)),
+            0xF9 => Some(|cpu| {
+                instruction_template::absolute_indexed_y_addr_r(instructions::sbc_op)(cpu)
+            }),
             0xFA => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xFB => todo!("Unimplemented opcode: {:#04X}", opcode),
             0xFC => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0xFD => Some(|cpu| instruction_template::absolute_indexed_x_addr_r(instructions::sbc_op)(cpu)),
-            0xFE => Some(|cpu| instruction_template::absolute_indexed_x_addr_rmw(instructions::inc_op)(cpu)),
+            0xFD => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_r(instructions::sbc_op)(cpu)
+            }),
+            0xFE => Some(|cpu| {
+                instruction_template::absolute_indexed_x_addr_rmw(instructions::inc_op)(cpu)
+            }),
             0xFF => todo!("Unimplemented opcode: {:#04X}", opcode),
         }
     }
@@ -383,7 +510,7 @@ impl CPU {
 impl CPU {
     ///
     /// Steps through a cycle in the instruction. Increments cycle_step
-    /// 
+    ///
     pub fn step_cycle(&mut self) -> () {
         self.cycle_step += 1;
         self.cycle_count += 1;
@@ -393,7 +520,7 @@ impl CPU {
     /// Concludes the current instruction being ran. Resets the
     /// current opcode being ran and the cycle step counter. Resets
     /// all necessary buffers.
-    /// 
+    ///
     pub fn finish_instruction(&mut self) -> Result<(), String> {
         self.curr_opcode = None;
         self.cycle_step = 1;
@@ -415,7 +542,7 @@ impl CPU {
     ///
     /// Sets the zero and negative flags. Common for a lot
     /// of instructions from NES CPU
-    /// 
+    ///
     pub fn set_zn_flags(&mut self, result: u8) -> () {
         self.p.set(StatusRegister::ZERO, result == 0);
         self.p.set(StatusRegister::NEGATIVE, result & 0x80 != 0);
@@ -447,7 +574,8 @@ impl CPU {
     }
 
     pub fn read(&self, address: u16) -> Result<u8, String> {
-        self.bus.read(address)
+        self.bus
+            .read(address)
             .map_err(|err| format!("Error reading from CPU VRAM at {address:#06X}: {err}"))
     }
 
@@ -458,7 +586,8 @@ impl CPU {
             return Ok(());
         }
 
-        self.bus.write(address, value)
+        self.bus
+            .write(address, value)
             .map_err(|err| format!("Error writing to CPU VRAM at {address:#06X}: {err}"))
     }
 
@@ -479,9 +608,7 @@ pub(crate) fn test_cartridge() -> Rc<RefCell<Cartridge>> {
 }
 
 #[cfg(test)]
-pub(crate) fn test_cartridge_with_prg(
-    prg_rom: &[u8],
-) -> Rc<RefCell<Cartridge>> {
+pub(crate) fn test_cartridge_with_prg(prg_rom: &[u8]) -> Rc<RefCell<Cartridge>> {
     const PRG_BANK: usize = 16 * 1024;
     const CHR_BANK: usize = 8 * 1024;
 
@@ -494,15 +621,11 @@ pub(crate) fn test_cartridge_with_prg(
     rom[5] = 1;
     rom[16..16 + prg_rom.len()].copy_from_slice(prg_rom);
 
-    Rc::new(RefCell::new(
-        Cartridge::new(&rom).unwrap(),
-    ))
+    Rc::new(RefCell::new(Cartridge::new(&rom).unwrap()))
 }
 
 #[cfg(test)]
-pub(crate) fn test_ppu(
-    cartridge: &Rc<RefCell<Cartridge>>,
-) -> Rc<RefCell<PPU>> {
+pub(crate) fn test_ppu(cartridge: &Rc<RefCell<Cartridge>>) -> Rc<RefCell<PPU>> {
     let bus = PPUBus::new(Rc::clone(cartridge));
     Rc::new(RefCell::new(PPU::new(bus).unwrap()))
 }
@@ -539,42 +662,42 @@ mod tests {
         // JSR $8100 / NOP / NOP / LDA #$77 / STA $6000 / LDA $6000
         let program = [
             0xA9, 0x10, // LDA #$10
-            0xAA,       // TAX
-            0xA8,       // TAY
-            0xE8,       // INX
-            0xC8,       // INY
-            0x8A,       // TXA
-            0x18,       // CLC
+            0xAA, // TAX
+            0xA8, // TAY
+            0xE8, // INX
+            0xC8, // INY
+            0x8A, // TXA
+            0x18, // CLC
             0x69, 0x01, // ADC #$01
             0x85, 0x50, // STA $50
             0xA5, 0x50, // LDA $50
-            0x0A,       // ASL A
-            0x4A,       // LSR A
+            0x0A, // ASL A
+            0x4A, // LSR A
             0x09, 0x80, // ORA #$80
             0x29, 0xF0, // AND #$F0
             0x49, 0x10, // EOR #$10
-            0x38,       // SEC
+            0x38, // SEC
             0xE9, 0x01, // SBC #$01
-            0x48,       // PHA
+            0x48, // PHA
             0xA9, 0x00, // LDA #$00
-            0x68,       // PLA
+            0x68, // PLA
             0x8E, 0x52, 0x00, // STX $0052
             0x8C, 0x53, 0x00, // STY $0053
             0xC9, 0x7F, // CMP #$7F
             0xD0, 0x02, // BNE +2 (not taken)
-            0xEA,       // NOP
-            0xEA,       // NOP
+            0xEA, // NOP
+            0xEA, // NOP
             0xF0, 0x02, // BEQ +2 (taken)
             0xA9, 0xAA, // LDA #$AA (skipped)
             0xA2, 0x05, // LDX #$05
             0xE6, 0x50, // INC $50
             0xC6, 0x50, // DEC $50
             0x24, 0x50, // BIT $50
-            0x88,       // DEY
-            0xCA,       // DEX
+            0x88, // DEY
+            0xCA, // DEX
             0x20, 0x00, 0x81, // JSR $8100
-            0xEA,       // NOP
-            0xEA,       // NOP
+            0xEA, // NOP
+            0xEA, // NOP
             0xA9, 0x77, // LDA #$77
             0x8D, 0x00, 0x60, // STA $6000
             0xAD, 0x00, 0x60, // LDA $6000
@@ -636,11 +759,11 @@ mod tests {
 
         // Make a small program to trigger OAMDMA
         let write_program = [
-            0xA9, 0x00,       // LDA $00   (prepare OAMADDR)
+            0xA9, 0x00, // LDA $00   (prepare OAMADDR)
             0x8D, 0x03, 0x20, // STA $2003 (store $00 into OAMADDR)
-            0xA9, 0x80,       // LDA $80   (prepare to store $8000 - $80FF to PPU OAM)
+            0xA9, 0x80, // LDA $80   (prepare to store $8000 - $80FF to PPU OAM)
             0x8D, 0x14, 0x40, // STA $4014 (trigger OAMDMA)
-            0xEA,             // NOP       (to have a specific end to pc)
+            0xEA, // NOP       (to have a specific end to pc)
         ];
 
         // Start these line of bytes at start of PRG_ROM
@@ -660,7 +783,10 @@ mod tests {
             assert_eq!(cpu.read(0x8000 | u16::from(val)).unwrap(), val);
         }
         for val in 0..write_program.len() {
-            assert_eq!(cpu.read(0x9000 | u16::from(val as u8)).unwrap(), write_program[val]);
+            assert_eq!(
+                cpu.read(0x9000 | u16::from(val as u8)).unwrap(),
+                write_program[val]
+            );
         }
 
         // Run the program

@@ -1,9 +1,8 @@
+use super::CPU;
 /**
  * Instructions for the MOS 6502 CPU
  */
-
 use super::StatusRegister;
-use super::CPU;
 
 // ==================================================================
 // INSTRUCTIONS FOR THE MOS 6502 CPU
@@ -48,7 +47,11 @@ pub fn sty_op(cpu: &mut CPU) -> u8 {
 // ARITHMETIC INSTRUCTIONS
 
 pub fn adc_op(cpu: &mut CPU, value: u8) -> () {
-    let carry: u16 = if cpu.p.contains(StatusRegister::CARRY) { 1 } else { 0 };
+    let carry: u16 = if cpu.p.contains(StatusRegister::CARRY) {
+        1
+    } else {
+        0
+    };
     let sum = u16::from(cpu.a) + u16::from(value) + carry;
     let result = sum as u8;
 
@@ -56,8 +59,8 @@ pub fn adc_op(cpu: &mut CPU, value: u8) -> () {
     cpu.set_zn_flags(result);
     cpu.p.set(StatusRegister::CARRY, sum > 0xFF);
     cpu.p.set(
-        StatusRegister::OVERFLOW, 
-        ((result ^ cpu.a) & (result ^ value) & 0x80) != 0
+        StatusRegister::OVERFLOW,
+        ((result ^ cpu.a) & (result ^ value) & 0x80) != 0,
     );
 
     cpu.a = result;
@@ -120,7 +123,7 @@ pub fn eor_op(cpu: &mut CPU, value: u8) -> () {
 
 pub fn bit_op(cpu: &mut CPU, value: u8) -> () {
     let result = cpu.a & value;
-    
+
     // Flags are set a bit weirder here
     cpu.p.set(StatusRegister::ZERO, result == 0);
     cpu.p.set(StatusRegister::OVERFLOW, (value & 0x40) != 0);
@@ -185,7 +188,7 @@ pub fn bvs_op(cpu: &mut CPU) -> bool {
 
 pub fn asl_op(cpu: &mut CPU, value: u8) -> u8 {
     let result = value << 1;
-    
+
     cpu.p.set(StatusRegister::CARRY, (value & 0x80) != 0);
     cpu.set_zn_flags(result);
     result
@@ -193,7 +196,7 @@ pub fn asl_op(cpu: &mut CPU, value: u8) -> u8 {
 
 pub fn lsr_op(cpu: &mut CPU, value: u8) -> u8 {
     let result = value >> 1;
-    
+
     cpu.p.set(StatusRegister::CARRY, (value & 0x01) != 0);
     cpu.set_zn_flags(result);
     result
@@ -201,9 +204,13 @@ pub fn lsr_op(cpu: &mut CPU, value: u8) -> u8 {
 
 pub fn rol_op(cpu: &mut CPU, value: u8) -> u8 {
     // Rotate value left while moving MSB to LSB
-    let carry = if  cpu.p.contains(StatusRegister::CARRY) { 1 } else { 0 };
+    let carry = if cpu.p.contains(StatusRegister::CARRY) {
+        1
+    } else {
+        0
+    };
     let result = (value << 1) | carry;
-    
+
     cpu.p.set(StatusRegister::CARRY, (value & 0x80) != 0);
     cpu.set_zn_flags(result);
     result
@@ -211,9 +218,13 @@ pub fn rol_op(cpu: &mut CPU, value: u8) -> u8 {
 
 pub fn ror_op(cpu: &mut CPU, value: u8) -> u8 {
     // Rotate value left while moving LSB to MSB
-    let carry = if  cpu.p.contains(StatusRegister::CARRY) { 1 } else { 0 };
+    let carry = if cpu.p.contains(StatusRegister::CARRY) {
+        1
+    } else {
+        0
+    };
     let result = (value >> 1) | (carry << 7);
-    
+
     cpu.p.set(StatusRegister::CARRY, (value & 0x01) != 0);
     cpu.set_zn_flags(result);
     result
@@ -301,7 +312,10 @@ pub fn pha_op(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -320,7 +334,10 @@ pub fn php_op(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -343,7 +360,10 @@ pub fn pla_op(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -366,12 +386,15 @@ pub fn plp_op(cpu: &mut CPU) -> Result<(), String> {
             // Clear break bit and set unused flag
             status &= 0b11101111;
             status |= 0b00100000;
-            
+
             cpu.p = StatusRegister::from_bits_retain(status);
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -394,7 +417,10 @@ pub fn jmp_op_absolute(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -426,7 +452,10 @@ pub fn jmp_op_indirect(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -466,7 +495,10 @@ pub fn jsr_op(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -503,7 +535,10 @@ pub fn rts_op(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -548,7 +583,10 @@ pub fn rti_op(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -597,7 +635,10 @@ pub fn brk_op(cpu: &mut CPU) -> Result<(), String> {
             cpu.finish_instruction()?;
             Ok(())
         }
-        _ => Err(format!("cpu.cycle_step outside of its expected range: {}", cpu.cycle_step))
+        _ => Err(format!(
+            "cpu.cycle_step outside of its expected range: {}",
+            cpu.cycle_step
+        )),
     }
 }
 
@@ -613,7 +654,7 @@ pub fn nop_op(_cpu: &mut CPU) -> () {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cpu::{test_cartridge, test_cartridge_with_prg, test_ppu, CPU, cpubus::CPUBus};
+    use crate::cpu::{CPU, cpubus::CPUBus, test_cartridge, test_cartridge_with_prg, test_ppu};
 
     #[test]
     fn test_adc_op_overflow() {

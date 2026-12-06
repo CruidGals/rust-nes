@@ -17,28 +17,37 @@ pub struct DMA {
     cycle_count: i32,
 
     // Register
-    pub held_value: u8
+    pub held_value: u8,
 }
 
 impl DMA {
     pub fn new() -> Self {
-        Self { enabled: false, curr_process: None, cycle_count: 0, held_value: 0 }
+        Self {
+            enabled: false,
+            curr_process: None,
+            cycle_count: 0,
+            held_value: 0,
+        }
     }
 
     /// Step whatever DMA process it has scheduled
     pub fn step(&mut self, cpu_bus: &mut CPUBus) -> Result<(), String> {
         // Cannot run this function if not enabled
         if !self.enabled {
-            return Err(format!("Called DMA step when the DMA has not been scheduled."));
+            return Err(format!(
+                "Called DMA step when the DMA has not been scheduled."
+            ));
         }
 
         let Some(dma_process) = self.curr_process else {
-            return Err(format!("Called DMA step when the DMA does not have a scheduled process."));
+            return Err(format!(
+                "Called DMA step when the DMA does not have a scheduled process."
+            ));
         };
 
         match dma_process {
             DMAProcess::OAMDMA(high_byte) => self.step_oamdma(cpu_bus, high_byte),
-            DMAProcess::DMCDMA => Err(format!("DMCDMA not implemented."))
+            DMAProcess::DMCDMA => Err(format!("DMCDMA not implemented.")),
         }
     }
 }
@@ -56,7 +65,6 @@ impl DMA {
     }
 
     pub fn step_oamdma(&mut self, cpu_bus: &mut CPUBus, high_byte: u8) -> Result<(), String> {
-
         // Synchronization steps (wait until cycle count reaches 0)
         if self.cycle_count < 0 {
             self.cycle_count += 1;

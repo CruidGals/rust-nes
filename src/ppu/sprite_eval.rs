@@ -12,9 +12,9 @@ enum SpriteEvalState {
 
 #[derive(Debug)]
 pub struct OAMEvaluationFields {
-    curr_sprite: u8,  // Sprite number iterating over on primary OAM
-    curr_byte: u8,    // What byte (0-3) within that sprite
-    sec_pointer: u8,  // Pointing to the next open slot in secondary OAM
+    curr_sprite: u8, // Sprite number iterating over on primary OAM
+    curr_byte: u8,   // What byte (0-3) within that sprite
+    sec_pointer: u8, // Pointing to the next open slot in secondary OAM
 
     read_buffer: u8,
     eval_state: SpriteEvalState,
@@ -25,20 +25,20 @@ pub struct OAMEvaluationFields {
 
 impl OAMEvaluationFields {
     pub fn new() -> Self {
-        Self { 
+        Self {
             curr_sprite: 0,
             curr_byte: 0,
             sec_pointer: 0,
             read_buffer: 0,
             eval_state: SpriteEvalState::Copying,
-            sprite_zero_found: false
+            sprite_zero_found: false,
         }
     }
 
     pub fn increment_curr_sprite(&mut self) -> () {
         if self.curr_sprite == 63 {
             self.curr_sprite = 0;
-            
+
             // Checked through all sprites!
             self.eval_state = SpriteEvalState::Done;
         } else {
@@ -74,14 +74,17 @@ impl PPU {
         // If the dots aren't between 1 and 64 (inclusive), there is a serious error
         // in the code. Also check if the scanline is within range
         if (self.scanline > 239) || (self.dot < 1 || self.dot > 64) {
-            panic!("Secondary OAM clear is called outside of expected cycle range or scanline range");
+            panic!(
+                "Secondary OAM clear is called outside of expected cycle range or scanline range"
+            );
         }
 
         // Clearing takes two cycles: one is probably reading $FF and next for writing
         // $FF into the byte. Use modulo to time the writes and the dot count to position
         // the writes.
         if self.dot % 2 == 0 {
-            self.bus.write_secondary_oam((self.dot / 2 - 1) as u8, 0xFF)?;
+            self.bus
+                .write_secondary_oam((self.dot / 2 - 1) as u8, 0xFF)?;
         }
 
         Ok(())
@@ -96,19 +99,27 @@ impl PPU {
         let address = self.oam_eval_props.curr_sprite * 4 + self.oam_eval_props.curr_byte;
         if self.dot % 2 == 1 {
             self.oam_eval_props.read_buffer = self.bus.read_oam(address);
-            return Ok(())
+            return Ok(());
         }
 
         match self.oam_eval_props.eval_state {
             SpriteEvalState::Copying => {
                 // Write
-                self.bus.write_secondary_oam(self.oam_eval_props.sec_pointer, self.oam_eval_props.read_buffer)?;
+                self.bus.write_secondary_oam(
+                    self.oam_eval_props.sec_pointer,
+                    self.oam_eval_props.read_buffer,
+                )?;
 
                 // Check the y coordinate if in range or not iterating over y coordinate
-                let in_range = sprite_y_in_range(self.scanline as u8, self.oam_eval_props.read_buffer, self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE));
+                let in_range = sprite_y_in_range(
+                    self.scanline as u8,
+                    self.oam_eval_props.read_buffer,
+                    self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE),
+                );
 
-                if (self.oam_eval_props.curr_byte == 0 && in_range) || (self.oam_eval_props.curr_byte > 0) {
-
+                if (self.oam_eval_props.curr_byte == 0 && in_range)
+                    || (self.oam_eval_props.curr_byte > 0)
+                {
                     // Check if found the zeroth sprite
                     if self.oam_eval_props.curr_sprite == 0 {
                         self.oam_eval_props.sprite_zero_found = true;
@@ -120,10 +131,14 @@ impl PPU {
                     // Not in range
                     self.oam_eval_props.increment_curr_sprite();
                 }
-            },
+            }
             SpriteEvalState::OverflowCheck => {
                 // Check if in range
-                let in_range = sprite_y_in_range(self.scanline as u8, self.oam_eval_props.read_buffer, self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE));
+                let in_range = sprite_y_in_range(
+                    self.scanline as u8,
+                    self.oam_eval_props.read_buffer,
+                    self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE),
+                );
 
                 if in_range {
                     // Found a sprite to overflow
@@ -135,7 +150,7 @@ impl PPU {
                     self.oam_eval_props.increment_curr_sprite();
                     self.oam_eval_props.increment_curr_byte(false);
                 }
-            },
+            }
             SpriteEvalState::OverflowDummyReads(count) => {
                 self.oam_eval_props.increment_curr_byte(true);
 
@@ -144,11 +159,11 @@ impl PPU {
                 } else {
                     self.oam_eval_props.eval_state = SpriteEvalState::OverflowDummyReads(count - 1);
                 }
-            },
+            }
             SpriteEvalState::Done => {
                 // Just keep incrementing n
                 self.oam_eval_props.increment_curr_sprite();
-            },
+            }
         }
 
         Ok(())
@@ -156,7 +171,9 @@ impl PPU {
 
     pub fn sprite_memory_fetch(&mut self) -> Result<(), String> {
         if (self.scanline > 239 && self.scanline != 261) || (self.dot < 257 || self.dot > 320) {
-            panic!("Sprite memory fetch is called outside of expected cycle range or scanline range");
+            panic!(
+                "Sprite memory fetch is called outside of expected cycle range or scanline range"
+            );
         }
 
         // Set the sprite zero flag if found
@@ -176,7 +193,9 @@ impl PPU {
             panic!("Sprite dummy read is called outside of expected cycle range or scanline range");
         }
 
-        self.oam_eval_props.read_buffer = self.bus.read_secondary_oam(self.oam_eval_props.sec_pointer)?;
+        self.oam_eval_props.read_buffer = self
+            .bus
+            .read_secondary_oam(self.oam_eval_props.sec_pointer)?;
         Ok(())
     }
 }
@@ -194,8 +213,8 @@ fn sprite_y_in_range(scanline: u8, y_coord: u8, sprite_size_enabled: bool) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::RefCell, rc::Rc};
     use crate::{cartridge::Cartridge, cpu::test_cartridge, ppu::ppubus::PPUBus};
+    use std::{cell::RefCell, rc::Rc};
 
     fn new_ppu() -> PPU {
         PPU::new(PPUBus::new(test_cartridge())).unwrap()
@@ -264,10 +283,10 @@ mod tests {
         // On scanline 20, a sprite is in range when Y is 13..=20 (8x8) or 5..=20 (8x16)
         let mut ppu = new_ppu();
         hide_all_sprites(&mut ppu);
-        write_sprite(&mut ppu, 2, [20, 0x11, 0x01, 0x21]);   // Top row
-        write_sprite(&mut ppu, 3, [21, 0x12, 0x02, 0x22]);   // Starts one line lower
-        write_sprite(&mut ppu, 4, [12, 0x13, 0x03, 0x23]);   // Ninth row, only exists in 8x16
-        write_sprite(&mut ppu, 5, [13, 0x14, 0x20, 0x24]);   // Bottom row
+        write_sprite(&mut ppu, 2, [20, 0x11, 0x01, 0x21]); // Top row
+        write_sprite(&mut ppu, 3, [21, 0x12, 0x02, 0x22]); // Starts one line lower
+        write_sprite(&mut ppu, 4, [12, 0x13, 0x03, 0x23]); // Ninth row, only exists in 8x16
+        write_sprite(&mut ppu, 5, [13, 0x14, 0x20, 0x24]); // Bottom row
         write_sprite(&mut ppu, 40, [16, 0x15, 0xC0, 0x25]);
         write_sprite(&mut ppu, 63, [0xF0, 0x16, 0x00, 0x26]);
 
@@ -334,18 +353,24 @@ mod tests {
     fn sprite_memory_fetch_loads_each_unit_with_its_row() {
         let mut ppu = ppu_with_chr(&[
             // Tile $02, row 3
-            (0x0023, 0b1100_0000), (0x002B, 0b0000_0011),
+            (0x0023, 0b1100_0000),
+            (0x002B, 0b0000_0011),
             // Tile $03, row 2 (row 5 when flipped vertically) and row 5
-            (0x0032, 0b1110_0000), (0x003A, 0b0000_0001),
-            (0x0035, 0xAA), (0x003D, 0x55),
+            (0x0032, 0b1110_0000),
+            (0x003A, 0b0000_0001),
+            (0x0035, 0xAA),
+            (0x003D, 0x55),
             // Tile $FF, row 0, which empty slots fetch
-            (0x0FF0, 0xFF), (0x0FF8, 0xFF),
+            (0x0FF0, 0xFF),
+            (0x0FF8, 0xFF),
             // 8x16 tile pair $04/$05 in $1000: row 2 of the top and bottom tile
-            (0x1042, 0x11), (0x104A, 0x22),
-            (0x1052, 0b0011_1100), (0x105A, 0b0001_1000),
+            (0x1042, 0x11),
+            (0x104A, 0x22),
+            (0x1052, 0b0011_1100),
+            (0x105A, 0b0001_1000),
         ]);
         hide_all_sprites(&mut ppu);
-        write_sprite(&mut ppu, 0, [17, 0x02, 0x01, 40]);  // Row 3, palette 1, in front
+        write_sprite(&mut ppu, 0, [17, 0x02, 0x01, 40]); // Row 3, palette 1, in front
         write_sprite(&mut ppu, 1, [15, 0x03, 0xE2, 100]); // Row 5, both flips, behind, palette 2
 
         // Leftover pattern data from an earlier line
@@ -391,8 +416,14 @@ mod tests {
         write_sprite(&mut ppu, 3, [20, 0x05, 0x00, 8]);
         evaluate_scanline(&mut ppu, 30);
         fetch_sprites(&mut ppu);
-        assert_eq!(ppu.sprite_rendering_units[0].pattern_low_shift_reg, 0b0011_1100);
-        assert_eq!(ppu.sprite_rendering_units[0].pattern_high_shift_reg, 0b0001_1000);
+        assert_eq!(
+            ppu.sprite_rendering_units[0].pattern_low_shift_reg,
+            0b0011_1100
+        );
+        assert_eq!(
+            ppu.sprite_rendering_units[0].pattern_high_shift_reg,
+            0b0001_1000
+        );
         assert_eq!(ppu.sprite_rendering_units[0].down_counter, 8);
         assert!(!ppu.sprite_rendering_units[0].is_zero_sprite);
     }
