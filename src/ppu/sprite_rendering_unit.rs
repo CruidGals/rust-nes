@@ -55,10 +55,10 @@ impl SpriteRenderingUnit {
             pattern_low_shift_reg: pattern_low,
             pattern_high_shift_reg: pattern_high,
 
-            attribute_data: attribute_data,
+            attribute_data,
             down_counter: x_pos,
 
-            is_zero_sprite: is_zero_sprite,
+            is_zero_sprite,
         }
     }
 }
@@ -84,11 +84,10 @@ impl SpriteRenderingUnit {
 
     /// Shifts the pattern registers left. Fills in with zeros from the right.
     /// Does not shift unless down_counter is zero.
-    fn shift_pattern_registers(&mut self) -> () {
+    fn shift_pattern_registers(&mut self) {
         if self.down_counter != 0 {
-            ()
+            return;
         }
-
         self.pattern_low_shift_reg <<= 1;
         self.pattern_high_shift_reg <<= 1;
     }

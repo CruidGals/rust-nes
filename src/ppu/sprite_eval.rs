@@ -35,7 +35,7 @@ impl OAMEvaluationFields {
         }
     }
 
-    pub fn increment_curr_sprite(&mut self) -> () {
+    pub fn increment_curr_sprite(&mut self) {
         if self.curr_sprite == 63 {
             self.curr_sprite = 0;
 
@@ -46,7 +46,7 @@ impl OAMEvaluationFields {
         }
     }
 
-    pub fn increment_curr_byte(&mut self, overflow_into_sprite: bool) -> () {
+    pub fn increment_curr_byte(&mut self, overflow_into_sprite: bool) {
         if self.curr_byte == 3 {
             self.curr_byte = 0;
 
@@ -58,7 +58,7 @@ impl OAMEvaluationFields {
         }
     }
 
-    pub fn increment_sec_pointer(&mut self) -> () {
+    pub fn increment_sec_pointer(&mut self) {
         if self.sec_pointer == 31 {
             self.eval_state = SpriteEvalState::OverflowCheck;
         } else if self.sec_pointer == 35 {
@@ -82,7 +82,7 @@ impl PPU {
         // Clearing takes two cycles: one is probably reading $FF and next for writing
         // $FF into the byte. Use modulo to time the writes and the dot count to position
         // the writes.
-        if self.dot % 2 == 0 {
+        if self.dot.is_multiple_of(2) {
             self.bus
                 .write_secondary_oam((self.dot / 2 - 1) as u8, 0xFF)?;
         }

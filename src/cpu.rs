@@ -8,13 +8,14 @@ use crate::{
     cartridge::Cartridge,
     ppu::{PPU, ppubus::PPUBus},
 };
+#[cfg(test)]
+use std::{cell::RefCell, rc::Rc};
 /***
  * Business logic for the 6502 CPU
  */
 use crate::{cpu::dma::DMA, util::logger::Logger};
 use bitflags::bitflags;
 use cpubus::CPUBus;
-use std::{cell::RefCell, error::Error, rc::Rc};
 
 bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,7 +85,7 @@ impl CPU {
 
             cycle_count: 7,
             instructions_ran: 0,
-            logger: logger,
+            logger,
 
             dma: DMA::new(),
             bus: cpu_bus,
@@ -130,7 +131,7 @@ impl CPU {
     ///
     fn choose_opcode(&mut self, opcode: u8) -> Option<fn(&mut CPU) -> Result<(), String>> {
         match opcode {
-            0x00 => Some(|cpu| instructions::brk_op(cpu)),
+            0x00 => Some(instructions::brk_op),
             0x01 => {
                 Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::ora_op)(cpu))
             }
@@ -140,7 +141,7 @@ impl CPU {
             0x05 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::ora_op)(cpu)),
             0x06 => Some(|cpu| instruction_template::zero_page_addr_rmw(instructions::asl_op)(cpu)),
             0x07 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x08 => Some(|cpu| instructions::php_op(cpu)),
+            0x08 => Some(instructions::php_op),
             0x09 => Some(|cpu| instruction_template::immediate_addr(instructions::ora_op)(cpu)),
             0x0A => Some(|cpu| instruction_template::accumulator_addr(instructions::asl_op)(cpu)),
             0x0B => todo!("Unimplemented opcode: {:#04X}", opcode),
@@ -176,7 +177,7 @@ impl CPU {
                 instruction_template::absolute_indexed_x_addr_rmw(instructions::asl_op)(cpu)
             }),
             0x1F => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x20 => Some(|cpu| instructions::jsr_op(cpu)),
+            0x20 => Some(instructions::jsr_op),
             0x21 => {
                 Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::and_op)(cpu))
             }
@@ -186,7 +187,7 @@ impl CPU {
             0x25 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::and_op)(cpu)),
             0x26 => Some(|cpu| instruction_template::zero_page_addr_rmw(instructions::rol_op)(cpu)),
             0x27 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x28 => Some(|cpu| instructions::plp_op(cpu)),
+            0x28 => Some(instructions::plp_op),
             0x29 => Some(|cpu| instruction_template::immediate_addr(instructions::and_op)(cpu)),
             0x2A => Some(|cpu| instruction_template::accumulator_addr(instructions::rol_op)(cpu)),
             0x2B => todo!("Unimplemented opcode: {:#04X}", opcode),
@@ -222,7 +223,7 @@ impl CPU {
                 instruction_template::absolute_indexed_x_addr_rmw(instructions::rol_op)(cpu)
             }),
             0x3F => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x40 => Some(|cpu| instructions::rti_op(cpu)),
+            0x40 => Some(instructions::rti_op),
             0x41 => {
                 Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::eor_op)(cpu))
             }
@@ -232,11 +233,11 @@ impl CPU {
             0x45 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::eor_op)(cpu)),
             0x46 => Some(|cpu| instruction_template::zero_page_addr_rmw(instructions::lsr_op)(cpu)),
             0x47 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x48 => Some(|cpu| instructions::pha_op(cpu)),
+            0x48 => Some(instructions::pha_op),
             0x49 => Some(|cpu| instruction_template::immediate_addr(instructions::eor_op)(cpu)),
             0x4A => Some(|cpu| instruction_template::accumulator_addr(instructions::lsr_op)(cpu)),
             0x4B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x4C => Some(|cpu| instructions::jmp_op_absolute(cpu)),
+            0x4C => Some(instructions::jmp_op_absolute),
             0x4D => Some(|cpu| instruction_template::absolute_addr_r(instructions::eor_op)(cpu)),
             0x4E => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::lsr_op)(cpu)),
             0x4F => todo!("Unimplemented opcode: {:#04X}", opcode),
@@ -268,7 +269,7 @@ impl CPU {
                 instruction_template::absolute_indexed_x_addr_rmw(instructions::lsr_op)(cpu)
             }),
             0x5F => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x60 => Some(|cpu| instructions::rts_op(cpu)),
+            0x60 => Some(instructions::rts_op),
             0x61 => {
                 Some(|cpu| instruction_template::indexed_indirect_addr_r(instructions::adc_op)(cpu))
             }
@@ -278,11 +279,11 @@ impl CPU {
             0x65 => Some(|cpu| instruction_template::zero_page_addr_r(instructions::adc_op)(cpu)),
             0x66 => Some(|cpu| instruction_template::zero_page_addr_rmw(instructions::ror_op)(cpu)),
             0x67 => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x68 => Some(|cpu| instructions::pla_op(cpu)),
+            0x68 => Some(instructions::pla_op),
             0x69 => Some(|cpu| instruction_template::immediate_addr(instructions::adc_op)(cpu)),
             0x6A => Some(|cpu| instruction_template::accumulator_addr(instructions::ror_op)(cpu)),
             0x6B => todo!("Unimplemented opcode: {:#04X}", opcode),
-            0x6C => Some(|cpu| instructions::jmp_op_indirect(cpu)),
+            0x6C => Some(instructions::jmp_op_indirect),
             0x6D => Some(|cpu| instruction_template::absolute_addr_r(instructions::adc_op)(cpu)),
             0x6E => Some(|cpu| instruction_template::absolute_addr_rmw(instructions::ror_op)(cpu)),
             0x6F => todo!("Unimplemented opcode: {:#04X}", opcode),
@@ -511,7 +512,7 @@ impl CPU {
     ///
     /// Steps through a cycle in the instruction. Increments cycle_step
     ///
-    pub fn step_cycle(&mut self) -> () {
+    pub fn step_cycle(&mut self) {
         self.cycle_step += 1;
         self.cycle_count += 1;
     }
@@ -543,12 +544,12 @@ impl CPU {
     /// Sets the zero and negative flags. Common for a lot
     /// of instructions from NES CPU
     ///
-    pub fn set_zn_flags(&mut self, result: u8) -> () {
+    pub fn set_zn_flags(&mut self, result: u8) {
         self.p.set(StatusRegister::ZERO, result == 0);
         self.p.set(StatusRegister::NEGATIVE, result & 0x80 != 0);
     }
 
-    pub fn set_cmp_flags(&mut self, register: u8, result: u8, value: u8) -> () {
+    pub fn set_cmp_flags(&mut self, register: u8, result: u8, value: u8) {
         self.p.set(StatusRegister::CARRY, register >= value);
         self.p.set(StatusRegister::ZERO, register == value);
         self.p.set(StatusRegister::NEGATIVE, result & 0x80 != 0);
@@ -559,17 +560,17 @@ impl CPU {
 // simplifying semantics
 impl CPU {
     #[inline]
-    pub fn increment_pc(&mut self) -> () {
+    pub fn increment_pc(&mut self) {
         self.pc = self.pc.wrapping_add(1);
     }
 
     #[inline]
-    pub fn increment_sp(&mut self) -> () {
+    pub fn increment_sp(&mut self) {
         self.sp = self.sp.wrapping_add(1);
     }
 
     #[inline]
-    pub fn decrement_sp(&mut self) -> () {
+    pub fn decrement_sp(&mut self) {
         self.sp = self.sp.wrapping_sub(1);
     }
 
@@ -612,7 +613,7 @@ pub(crate) fn test_cartridge_with_prg(prg_rom: &[u8]) -> Rc<RefCell<Cartridge>> 
     const PRG_BANK: usize = 16 * 1024;
     const CHR_BANK: usize = 8 * 1024;
 
-    let prg_banks = (prg_rom.len().max(1) + PRG_BANK - 1) / PRG_BANK;
+    let prg_banks = prg_rom.len().max(1).div_ceil(PRG_BANK);
     assert!(prg_banks <= 2, "NROM PRG ROM is at most 32KB");
 
     let mut rom = vec![0u8; 16 + prg_banks * PRG_BANK + CHR_BANK];

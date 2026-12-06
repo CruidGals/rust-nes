@@ -43,9 +43,9 @@ pub fn choose_mapper(
     prg_rom: Vec<u8>,
     chr_rom: Vec<u8>,
     prg_ram: Vec<u8>,
-    chr_ram: Vec<u8>,
-    prg_nvram: Vec<u8>,
-    chr_nvram: Vec<u8>,
+    _chr_ram: Vec<u8>,
+    _prg_nvram: Vec<u8>,
+    _chr_nvram: Vec<u8>,
     trainer_data: Option<Vec<u8>>,
 ) -> Result<Box<dyn Mapper>, String> {
     match (mapper_number, submapper_number) {

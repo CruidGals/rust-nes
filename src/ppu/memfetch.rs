@@ -180,10 +180,10 @@ impl PPU {
     /// Must specify the nametable byte and whether or not you want to grab
     /// the high byte or not.
     fn pattern_table_background_byte_addr(&self, nametable: u8, high: bool) -> u16 {
-        return if self.ppuctrl.contains(PPUCTRL::BACKGROUND_PATTERN_ADDR) { 1 << 12 } else { 0 } | // Which pattern table
+        (if self.ppuctrl.contains(PPUCTRL::BACKGROUND_PATTERN_ADDR) { 1 << 12 } else { 0 } | // Which pattern table
                u16::from(nametable) << 4 | // Nametable
                if high { 1 << 3 } else { 0 } |  // Bit plane
-               self.v >> 12; // Fine y
+               self.v >> 12)// Fine y
     }
 
     fn pattern_table_sprite_byte_addr(&self, high: bool) -> u16 {
@@ -196,19 +196,19 @@ impl PPU {
                    (self.sprite_fine_y & 0x07);
         }
 
-        return if self.ppuctrl.contains(PPUCTRL::SPRITE_PATTERN_ADDR) { 1 << 12 } else { 0 } | // Pattern table
+        (if self.ppuctrl.contains(PPUCTRL::SPRITE_PATTERN_ADDR) { 1 << 12 } else { 0 } | // Pattern table
                u16::from(self.sprite_tile_id) << 4 |  // Top tile id
                if high { 1 << 3 } else { 0 } |               // Bit plane
-               (self.sprite_fine_y & 0x07);
+               (self.sprite_fine_y & 0x07))
     }
 
     /// Returns a boolean saying whether the sprite is either empty
     /// or out of bounds
     fn sprite_range_check(&self, y_index: u16) -> bool {
-        return self.scanline == 261 ||               // Cannot check on pre-render scanline
+        self.scanline == 261 ||               // Cannot check on pre-render scanline
                y_index > 239 ||                      // Empty
                self.scanline < y_index ||            // Y coordinate is below scanline
-               if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) { self.scanline - y_index >= 16 } else { self.scanline - y_index >= 8 }; // Imposible bounds
+               if self.ppuctrl.contains(PPUCTRL::SPRITE_SIZE) { self.scanline - y_index >= 16 } else { self.scanline - y_index >= 8 }// Imposible bounds
     }
 }
 

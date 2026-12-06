@@ -39,9 +39,9 @@ impl NROM {
         }
 
         Ok(NROM { 
-            prg_rom: prg_rom,
-            prg_ram: prg_ram,
-            chr_rom: chr_rom
+            prg_rom,
+            prg_ram,
+            chr_rom
         })
     }
 }

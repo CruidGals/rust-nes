@@ -76,7 +76,7 @@ impl BackgroundRenderingUnit {
 impl BackgroundRenderingUnit {
     /// Shifts both pattern registers. Low pattern register gets filled
     /// with zeros, high pattern register gets filled with ones.
-    pub fn shift_pattern_registers(&mut self) -> () {
+    pub fn shift_pattern_registers(&mut self) {
         // Shift the registers
         self.pattern_low_shift_reg <<= 1;
         self.pattern_high_shift_reg = (self.pattern_high_shift_reg << 1) | 0x0001;
@@ -84,7 +84,7 @@ impl BackgroundRenderingUnit {
 
     /// Shifts both attribute registers. Both attribute registers get
     /// filled with whatever their latches carry.
-    pub fn shift_attribute_registers(&mut self) -> () {
+    pub fn shift_attribute_registers(&mut self) {
         // Shift the registers
         self.attribute_bot_shift_reg =
             (self.attribute_bot_shift_reg << 1) | self.attribute_bot_latch;
@@ -93,7 +93,7 @@ impl BackgroundRenderingUnit {
     }
 
     // Load latch values into register
-    pub fn load_pattern_latch_into_register(&mut self) -> () {
+    pub fn load_pattern_latch_into_register(&mut self) {
         self.pattern_low_shift_reg =
             (self.pattern_low_shift_reg & 0xFF00) | u16::from(self.pattern_low_latch);
         self.pattern_high_shift_reg =

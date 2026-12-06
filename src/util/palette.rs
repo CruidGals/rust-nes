@@ -72,7 +72,7 @@ fn load_palette(
 
     // Instantiate the palette
     let palette: Vec<Color32> = palette_file[start_range..start_range + 0xC0]
-        .chunks_exact(3)
+        .as_chunks::<3>().0.iter()
         .map(|color| Color32::from_rgb(color[0], color[1], color[2]))
         .collect();
 

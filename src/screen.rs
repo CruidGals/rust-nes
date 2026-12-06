@@ -10,7 +10,6 @@ use eframe::{
     },
 };
 
-use crate::NES;
 
 const FRAME_RATE: f64 = 60.0;
 
@@ -43,8 +42,8 @@ impl NESApp {
                 .load_texture("framebuffer", image.clone(), TextureOptions::NEAREST);
 
         Self {
-            image: image,
-            texture: texture,
+            image,
+            texture,
             frame: 0,
             last_tick: Instant::now(),
             tick_interval: Duration::from_secs_f64(1.0 / FRAME_RATE),

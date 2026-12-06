@@ -34,27 +34,23 @@ impl DMA {
     pub fn step(&mut self, cpu_bus: &mut CPUBus) -> Result<(), String> {
         // Cannot run this function if not enabled
         if !self.enabled {
-            return Err(format!(
-                "Called DMA step when the DMA has not been scheduled."
-            ));
+            return Err("Called DMA step when the DMA has not been scheduled.".to_string());
         }
 
         let Some(dma_process) = self.curr_process else {
-            return Err(format!(
-                "Called DMA step when the DMA does not have a scheduled process."
-            ));
+            return Err("Called DMA step when the DMA does not have a scheduled process.".to_string());
         };
 
         match dma_process {
             DMAProcess::OAMDMA(high_byte) => self.step_oamdma(cpu_bus, high_byte),
-            DMAProcess::DMCDMA => Err(format!("DMCDMA not implemented.")),
+            DMAProcess::DMCDMA => Err("DMCDMA not implemented.".to_string()),
         }
     }
 }
 
 impl DMA {
     /// OAMDMA; purposely lightweight to handle edge case of multiple writes.
-    pub fn begin_oamdma(&mut self, cpu_cycle_count: i32, starting_high_byte: u8) -> () {
+    pub fn begin_oamdma(&mut self, cpu_cycle_count: i32, starting_high_byte: u8) {
         // If odd cycle, we do 2 synchronization steps
         // If even cycle, we do 1 synchronization step
         // Thus, we can start actual DMA operations at cycle 0, where

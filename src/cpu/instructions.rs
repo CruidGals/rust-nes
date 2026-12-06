@@ -16,17 +16,17 @@ use super::StatusRegister;
 // ------------------------------------------------------------------
 // MEMORY ACCESS INSTRUCTIONS
 
-pub fn lda_op(cpu: &mut CPU, value: u8) -> () {
+pub fn lda_op(cpu: &mut CPU, value: u8) {
     cpu.a = value;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn ldx_op(cpu: &mut CPU, value: u8) -> () {
+pub fn ldx_op(cpu: &mut CPU, value: u8) {
     cpu.x = value;
     cpu.set_zn_flags(cpu.x);
 }
 
-pub fn ldy_op(cpu: &mut CPU, value: u8) -> () {
+pub fn ldy_op(cpu: &mut CPU, value: u8) {
     cpu.y = value;
     cpu.set_zn_flags(cpu.y);
 }
@@ -46,7 +46,7 @@ pub fn sty_op(cpu: &mut CPU) -> u8 {
 // ------------------------------------------------------------------
 // ARITHMETIC INSTRUCTIONS
 
-pub fn adc_op(cpu: &mut CPU, value: u8) -> () {
+pub fn adc_op(cpu: &mut CPU, value: u8) {
     let carry: u16 = if cpu.p.contains(StatusRegister::CARRY) {
         1
     } else {
@@ -67,7 +67,7 @@ pub fn adc_op(cpu: &mut CPU, value: u8) -> () {
 }
 
 // Just does ADC with an inverted value
-pub fn sbc_op(cpu: &mut CPU, value: u8) -> () {
+pub fn sbc_op(cpu: &mut CPU, value: u8) {
     adc_op(cpu, !value);
 }
 
@@ -77,12 +77,12 @@ pub fn inc_op(cpu: &mut CPU, value: u8) -> u8 {
     result
 }
 
-pub fn inx_op(cpu: &mut CPU) -> () {
+pub fn inx_op(cpu: &mut CPU) {
     cpu.x = cpu.x.wrapping_add(1);
     cpu.set_zn_flags(cpu.x);
 }
 
-pub fn iny_op(cpu: &mut CPU) -> () {
+pub fn iny_op(cpu: &mut CPU) {
     cpu.y = cpu.y.wrapping_add(1);
     cpu.set_zn_flags(cpu.y);
 }
@@ -93,12 +93,12 @@ pub fn dec_op(cpu: &mut CPU, value: u8) -> u8 {
     result
 }
 
-pub fn dex_op(cpu: &mut CPU) -> () {
+pub fn dex_op(cpu: &mut CPU) {
     cpu.x = cpu.x.wrapping_sub(1);
     cpu.set_zn_flags(cpu.x);
 }
 
-pub fn dey_op(cpu: &mut CPU) -> () {
+pub fn dey_op(cpu: &mut CPU) {
     cpu.y = cpu.y.wrapping_sub(1);
     cpu.set_zn_flags(cpu.y);
 }
@@ -106,22 +106,22 @@ pub fn dey_op(cpu: &mut CPU) -> () {
 // ------------------------------------------------------------------
 // BITWISE INSTRUCTIONS
 
-pub fn and_op(cpu: &mut CPU, value: u8) -> () {
-    cpu.a = cpu.a & value;
+pub fn and_op(cpu: &mut CPU, value: u8) {
+    cpu.a &= value;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn ora_op(cpu: &mut CPU, value: u8) -> () {
-    cpu.a = cpu.a | value;
+pub fn ora_op(cpu: &mut CPU, value: u8) {
+    cpu.a |= value;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn eor_op(cpu: &mut CPU, value: u8) -> () {
-    cpu.a = cpu.a ^ value;
+pub fn eor_op(cpu: &mut CPU, value: u8) {
+    cpu.a ^= value;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn bit_op(cpu: &mut CPU, value: u8) -> () {
+pub fn bit_op(cpu: &mut CPU, value: u8) {
     let result = cpu.a & value;
 
     // Flags are set a bit weirder here
@@ -133,17 +133,17 @@ pub fn bit_op(cpu: &mut CPU, value: u8) -> () {
 // ------------------------------------------------------------------
 // COMPARE INSTRUCTIONS
 
-pub fn cmp_op(cpu: &mut CPU, value: u8) -> () {
+pub fn cmp_op(cpu: &mut CPU, value: u8) {
     let result = cpu.a.wrapping_sub(value);
     cpu.set_cmp_flags(cpu.a, result, value);
 }
 
-pub fn cpx_op(cpu: &mut CPU, value: u8) -> () {
+pub fn cpx_op(cpu: &mut CPU, value: u8) {
     let result = cpu.x.wrapping_sub(value);
     cpu.set_cmp_flags(cpu.x, result, value);
 }
 
-pub fn cpy_op(cpu: &mut CPU, value: u8) -> () {
+pub fn cpy_op(cpu: &mut CPU, value: u8) {
     let result = cpu.y.wrapping_sub(value);
     cpu.set_cmp_flags(cpu.y, result, value);
 }
@@ -233,62 +233,62 @@ pub fn ror_op(cpu: &mut CPU, value: u8) -> u8 {
 // ------------------------------------------------------------------
 // TRANSFER INSTRUCTIONS
 
-pub fn tax_op(cpu: &mut CPU) -> () {
+pub fn tax_op(cpu: &mut CPU) {
     cpu.x = cpu.a;
     cpu.set_zn_flags(cpu.x);
 }
 
-pub fn tay_op(cpu: &mut CPU) -> () {
+pub fn tay_op(cpu: &mut CPU) {
     cpu.y = cpu.a;
     cpu.set_zn_flags(cpu.y);
 }
 
-pub fn txa_op(cpu: &mut CPU) -> () {
+pub fn txa_op(cpu: &mut CPU) {
     cpu.a = cpu.x;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn tya_op(cpu: &mut CPU) -> () {
+pub fn tya_op(cpu: &mut CPU) {
     cpu.a = cpu.y;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn tsx_op(cpu: &mut CPU) -> () {
+pub fn tsx_op(cpu: &mut CPU) {
     cpu.x = cpu.sp;
     cpu.set_zn_flags(cpu.x);
 }
-pub fn txs_op(cpu: &mut CPU) -> () {
+pub fn txs_op(cpu: &mut CPU) {
     cpu.sp = cpu.x;
 }
 
 // ------------------------------------------------------------------
 // FLAG INSTRUCTIONS
 
-pub fn clc_op(cpu: &mut CPU) -> () {
+pub fn clc_op(cpu: &mut CPU) {
     cpu.p.remove(StatusRegister::CARRY);
 }
 
-pub fn sec_op(cpu: &mut CPU) -> () {
+pub fn sec_op(cpu: &mut CPU) {
     cpu.p.set(StatusRegister::CARRY, true);
 }
 
-pub fn cli_op(cpu: &mut CPU) -> () {
+pub fn cli_op(cpu: &mut CPU) {
     cpu.p.remove(StatusRegister::INTERRUPT);
 }
 
-pub fn sei_op(cpu: &mut CPU) -> () {
+pub fn sei_op(cpu: &mut CPU) {
     cpu.p.set(StatusRegister::INTERRUPT, true);
 }
 
-pub fn cld_op(cpu: &mut CPU) -> () {
+pub fn cld_op(cpu: &mut CPU) {
     cpu.p.remove(StatusRegister::DECIMAL);
 }
 
-pub fn sed_op(cpu: &mut CPU) -> () {
+pub fn sed_op(cpu: &mut CPU) {
     cpu.p.set(StatusRegister::DECIMAL, true);
 }
 
-pub fn clv_op(cpu: &mut CPU) -> () {
+pub fn clv_op(cpu: &mut CPU) {
     cpu.p.remove(StatusRegister::OVERFLOW);
 }
 
@@ -646,7 +646,7 @@ pub fn brk_op(cpu: &mut CPU) -> Result<(), String> {
 // EXTRA INSTRUCTIONS
 
 // No-op instruction has no functionality
-pub fn nop_op(_cpu: &mut CPU) -> () {}
+pub fn nop_op(_cpu: &mut CPU) {}
 
 // ------------------------------------------------------------------
 // INSTRUCTIONS TEST

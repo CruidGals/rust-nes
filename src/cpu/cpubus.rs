@@ -20,8 +20,8 @@ impl CPUBus {
     pub fn new(cartridge: Rc<RefCell<Cartridge>>, ppu: Rc<RefCell<PPU>>) -> Self {
         Self {
             vram: [0; 2048],
-            cartridge: cartridge,
-            ppu: ppu,
+            cartridge,
+            ppu,
         }
     }
 

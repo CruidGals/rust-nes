@@ -21,7 +21,7 @@ impl PPUBus {
             palette_ram: [0; 256],
             oam: [0; 256],
             secondary_oam: [0xFF; 32],
-            cartridge: cartridge,
+            cartridge,
         }
     }
 
@@ -108,7 +108,7 @@ impl PPUBus {
     }
 
     /// Write to OAM using any address in u8 range
-    pub fn write_oam(&mut self, address: u8, value: u8) -> () {
+    pub fn write_oam(&mut self, address: u8, value: u8) {
         self.oam[address as usize] = value;
     }
 

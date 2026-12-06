@@ -21,7 +21,7 @@ use super::CPU;
 ///
 pub(super) fn absolute_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| match cpu.cycle_step {
         2 => {
@@ -135,7 +135,7 @@ where
 ///
 pub(super) fn zero_page_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| match cpu.cycle_step {
         2 => {
@@ -230,7 +230,7 @@ where
 ///
 pub(super) fn zero_page_indexed_x_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -355,7 +355,7 @@ where
 ///
 pub(super) fn zero_page_indexed_y_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -480,7 +480,7 @@ where
 ///
 pub(super) fn absolute_indexed_x_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -645,7 +645,7 @@ where
 ///
 pub(super) fn absolute_indexed_y_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -810,7 +810,7 @@ where
 ///
 pub(super) fn indexed_indirect_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -972,7 +972,7 @@ where
 ///
 pub(super) fn indirect_indexed_addr_r<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| {
         match cpu.cycle_step {
@@ -1154,7 +1154,7 @@ where
 ///
 pub(super) fn immediate_addr<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU, u8) -> (),
+    F: Fn(&mut CPU, u8),
 {
     move |cpu| match cpu.cycle_step {
         2 => {
@@ -1196,7 +1196,7 @@ where
 
 pub(super) fn implied_addr<F>(operation: F) -> impl Fn(&mut CPU) -> Result<(), String>
 where
-    F: Fn(&mut CPU) -> (),
+    F: Fn(&mut CPU),
 {
     move |cpu| match cpu.cycle_step {
         2 => {

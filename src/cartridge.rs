@@ -39,9 +39,7 @@ impl Cartridge {
 
         // Check if magic header is there
         if rom[..4] != *b"NES\x1A" {
-            return Err(format!(
-                "ROM contains an invalid header (not $4E $45 $53 $1A)"
-            ));
+            return Err("ROM contains an invalid header (not $4E $45 $53 $1A)".to_string());
         }
 
         // Decode flag 6
@@ -108,9 +106,7 @@ impl Cartridge {
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err(format!(
-                "ROM is not of expected size. Check that the size matches what is defined in the header."
-            ));
+            return Err("ROM is not of expected size. Check that the size matches what is defined in the header.".to_string());
         }
 
         // Extract ROM
@@ -138,9 +134,9 @@ impl Cartridge {
         };
 
         Ok(Cartridge {
-            nametable_arrangement: nametable_arrangement,
-            has_persistent_ram: has_persistent_ram,
-            ignore_mirroring: ignore_mirroring,
+            nametable_arrangement,
+            has_persistent_ram,
+            ignore_mirroring,
             mapper: choose_mapper(
                 u16::from(mapper & 0x0F),
                 0,
@@ -152,7 +148,7 @@ impl Cartridge {
                 vec![],
                 prg_ram_trainer_data,
             )?,
-            trainer_data: trainer_data,
+            trainer_data,
         })
     }
 
@@ -180,9 +176,7 @@ impl Cartridge {
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err(format!(
-                "ROM is not of expected size. Check that the size matches what is defined in the header."
-            ));
+            return Err("ROM is not of expected size. Check that the size matches what is defined in the header.".to_string());
         }
 
         // Extract ROM
@@ -210,9 +204,9 @@ impl Cartridge {
         };
 
         Ok(Cartridge {
-            nametable_arrangement: nametable_arrangement,
-            has_persistent_ram: has_persistent_ram,
-            ignore_mirroring: ignore_mirroring,
+            nametable_arrangement,
+            has_persistent_ram,
+            ignore_mirroring,
             mapper: choose_mapper(
                 u16::from(mapper),
                 0,
@@ -224,7 +218,7 @@ impl Cartridge {
                 vec![],
                 prg_ram_trainer_data,
             )?,
-            trainer_data: trainer_data,
+            trainer_data,
         })
     }
 
@@ -275,9 +269,7 @@ impl Cartridge {
 
         // Ensure that the size is exact and expected
         if rom.len() != (16 + trainer_size + prg_rom_size + chr_rom_size) {
-            return Err(format!(
-                "ROM is not of expected size. Check that the size matches what is defined in the header."
-            ));
+            return Err("ROM is not of expected size. Check that the size matches what is defined in the header.".to_string());
         }
 
         // Extract ROM
@@ -307,9 +299,9 @@ impl Cartridge {
         };
 
         Ok(Cartridge {
-            nametable_arrangement: nametable_arrangement,
-            has_persistent_ram: has_persistent_ram,
-            ignore_mirroring: ignore_mirroring,
+            nametable_arrangement,
+            has_persistent_ram,
+            ignore_mirroring,
             mapper: choose_mapper(
                 u16::from(mapper),
                 0,

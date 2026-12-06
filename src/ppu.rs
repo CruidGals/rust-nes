@@ -10,7 +10,6 @@ use crate::ppu::{
     sprite_eval::OAMEvaluationFields, sprite_rendering_unit::SpriteRenderingUnit,
 };
 use bitflags::bitflags;
-use eframe::wgpu::naga::back::msl::sampler::Coord::Pixel;
 
 /***
  * Business logic for NES PPU
@@ -128,7 +127,7 @@ impl PPU {
 
             /* Wiring */
             data_bus: 0,
-            bus: bus,
+            bus,
         })
     }
 
@@ -483,7 +482,7 @@ impl PPU {
     /// the state of bit 2 in $2000
     /// TODO: Capture side effect of incrementing v during rendering,
     /// where it increments coarse X and Y as well
-    fn increment_vram_addr(&mut self) -> () {
+    fn increment_vram_addr(&mut self) {
         self.v += if self.ppuctrl.contains(PPUCTRL::VRAM_ADDR_INC) {
             32
         } else {
@@ -491,16 +490,16 @@ impl PPU {
         };
 
         // Ensure that it stays within 15 bits (wrapping add)
-        self.v = self.v & 0x7FFF;
+        self.v &= 0x7FFF;
     }
 
     /// Increments OAM address using wrapping add
-    fn increment_oam_addr(&mut self) -> () {
+    fn increment_oam_addr(&mut self) {
         self.oamaddr = self.oamaddr.wrapping_add(1);
     }
 
     /// Increments scanline safely
-    fn increment_scanline(&mut self) -> () {
+    fn increment_scanline(&mut self) {
         if self.scanline > 261 {
             panic!("Scanline has a value above 261, the max value it should have.")
         }
@@ -524,7 +523,7 @@ impl PPU {
 
     /// Increments the cycle counts (the dots). This handles dot increment
     /// and wrapping of scanline
-    fn step_cycle(&mut self) -> () {
+    fn step_cycle(&mut self) {
         if self.dot > 340 {
             panic!("Dot has a value above 340, the max value it should have.")
         }
@@ -541,7 +540,7 @@ impl PPU {
     }
 
     /// Increments coarse X (simulates inc hori(v) )
-    fn increment_horizontal_v(&mut self) -> () {
+    fn increment_horizontal_v(&mut self) {
         if (self.v & 0x001F) == 31 {
             // Reset coarse X to zero and switch nametable
             self.v &= !0x001F;
@@ -552,7 +551,7 @@ impl PPU {
     }
 
     /// Increments coarse Y (simulates inc vert(v) )
-    fn increment_vertical_v(&mut self) -> () {
+    fn increment_vertical_v(&mut self) {
         // Increment fine Y if it hasn't reached 7
         if (self.v & 0x7000) != 0x7000 {
             self.v += 0x1000;
@@ -581,7 +580,7 @@ impl PPU {
 
     /// Sets or clear the NMI wire based on whether both NMI enable
     /// and VBlank flag is turned on.
-    fn toggle_nmi(&mut self) -> () {
+    fn toggle_nmi(&mut self) {
         let nmi_enable = self.ppuctrl.contains(PPUCTRL::VBLANK_NMI);
         let vblank = self.ppustatus.contains(PPUSTATUS::VBLANK);
 
