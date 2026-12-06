@@ -218,7 +218,7 @@ mod tests {
     use crate::{cpu::test_cartridge, ppu::ppubus::PPUBus};
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge())).unwrap()
+        PPU::new(PPUBus::new(test_cartridge()))
     }
 
     #[test]

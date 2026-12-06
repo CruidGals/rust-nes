@@ -217,7 +217,7 @@ mod tests {
     use std::{cell::RefCell, rc::Rc};
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge())).unwrap()
+        PPU::new(PPUBus::new(test_cartridge()))
     }
 
     /// PPU on an NROM cartridge whose CHR ROM holds the given (address, byte) pairs
@@ -234,7 +234,7 @@ mod tests {
         }
 
         let cartridge = Rc::new(RefCell::new(Cartridge::new(&rom).unwrap()));
-        PPU::new(PPUBus::new(cartridge)).unwrap()
+        PPU::new(PPUBus::new(cartridge))
     }
 
     /// Fills OAM with $FF (every sprite off screen) and clears the power-up overflow flag

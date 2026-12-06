@@ -628,7 +628,7 @@ pub(crate) fn test_cartridge_with_prg(prg_rom: &[u8]) -> Rc<RefCell<Cartridge>> 
 #[cfg(test)]
 pub(crate) fn test_ppu(cartridge: &Rc<RefCell<Cartridge>>) -> Rc<RefCell<PPU>> {
     let bus = PPUBus::new(Rc::clone(cartridge));
-    Rc::new(RefCell::new(PPU::new(bus).unwrap()))
+    Rc::new(RefCell::new(PPU::new(bus)))
 }
 
 #[cfg(test)]

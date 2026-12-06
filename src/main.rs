@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 fn power_up(rom: &[u8]) -> Result<NES, String> {
     let cartridge = Rc::new(RefCell::new(Cartridge::new(rom)?));
     let ppu_bus = PPUBus::new(Rc::clone(&cartridge));
-    let ppu = Rc::new(RefCell::new(PPU::new(ppu_bus)?));
+    let ppu = Rc::new(RefCell::new(PPU::new(ppu_bus)));
     let cpu_bus = CPUBus::new(Rc::clone(&cartridge), Rc::clone(&ppu));
     let cpu = CPU::new(cpu_bus, true)?;
 

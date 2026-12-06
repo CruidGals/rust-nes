@@ -160,7 +160,7 @@ mod tests {
     use crate::ppu::sprite_rendering_unit::SpriteRenderingUnit;
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge())).unwrap()
+        PPU::new(PPUBus::new(test_cartridge()))
     }
 
     /// Puts a single opaque background pixel (pattern 1, palette 0) on fine X 0.

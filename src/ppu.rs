@@ -87,8 +87,8 @@ pub struct PPU {
 }
 
 impl PPU {
-    pub fn new(bus: PPUBus) -> Result<Self, String> {
-        Ok(Self {
+    pub fn new(bus: PPUBus) -> Self {
+        Self {
             /* PPU Internal flags */
             v: 0,
             t: 0,
@@ -128,7 +128,7 @@ impl PPU {
             /* Wiring */
             data_bus: 0,
             bus,
-        })
+        }
     }
 
     /// Performs a "tick", meaning take a PPU cycle.
@@ -598,7 +598,7 @@ mod tests {
     use crate::cpu::test_cartridge;
 
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new(test_cartridge())).unwrap()
+        PPU::new(PPUBus::new(test_cartridge()))
     }
 
     fn write(ppu: &mut PPU, address: u16, value: u8) {
