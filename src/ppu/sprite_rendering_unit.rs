@@ -45,11 +45,10 @@ impl SpriteRenderingUnit {
     ) -> Self {
         // If the data being passed in here is not right, then that represents
         // a real error in code or progrma
-        if attribute_data >> 3 > 0 {
-            panic!(
-                "Attribute data being passed into SpriteRenderingUnit is greater than 3 bytes wide."
-            );
-        }
+        debug_assert!(
+            attribute_data >> 3 == 0,
+            "Attribute data being passed into SpriteRenderingUnit is greater than 3 bytes wide."
+        );
 
         Self {
             pattern_low_shift_reg: pattern_low,

@@ -261,7 +261,10 @@ impl PPU {
 
             // Idle scanlines
             240..=260 => {}
-            _ => panic!("Scanline has a value above 261, the max value it should have."),
+            _ => debug_assert!(
+                false,
+                "Scanline has a value above 261, the max value it should have."
+            ),
         }
 
         let mut color_index = self.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
@@ -514,9 +517,10 @@ impl PPU {
 
     /// Increments scanline safely
     fn increment_scanline(&mut self) {
-        if self.scanline > 261 {
-            panic!("Scanline has a value above 261, the max value it should have.")
-        }
+        debug_assert!(
+            self.scanline <= 261,
+            "Scanline has a value above 261, the max value it should have."
+        );
 
         if self.scanline == 261 {
             // CHECK IF NEED TO SKIP A DOT (if odd frame and rendering enabled)
@@ -538,9 +542,10 @@ impl PPU {
     /// Increments the cycle counts (the dots). This handles dot increment
     /// and wrapping of scanline
     fn step_cycle(&mut self) {
-        if self.dot > 340 {
-            panic!("Dot has a value above 340, the max value it should have.")
-        }
+        debug_assert!(
+            self.dot <= 340,
+            "Dot has a value above 340, the max value it should have."
+        );
 
         if self.dot == 340 {
             // Increment the scanline

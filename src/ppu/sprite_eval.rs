@@ -77,11 +77,10 @@ impl PPU {
     pub fn secondary_oam_clear(&mut self) -> Result<(), NESError> {
         // If the dots aren't between 1 and 64 (inclusive), there is a serious error
         // in the code. Also check if the scanline is within range
-        if self.scanline > 239 || !(1..=64).contains(&self.dot) {
-            panic!(
-                "Secondary OAM clear is called outside of expected cycle range or scanline range"
-            );
-        }
+        debug_assert!(
+            self.scanline <= 239 && (1..=64).contains(&self.dot),
+            "Secondary OAM clear is called outside of expected cycle range or scanline range"
+        );
 
         // Clearing takes two cycles: one is probably reading $FF and next for writing
         // $FF into the byte. Use modulo to time the writes and the dot count to position
@@ -95,9 +94,10 @@ impl PPU {
     }
 
     pub fn sprite_evaluation(&mut self) -> Result<(), NESError> {
-        if self.scanline > 239 || !(65..=256).contains(&self.dot) {
-            panic!("Sprite evaluation is called outside of expected cycle range or scanline range");
-        }
+        debug_assert!(
+            self.scanline <= 239 && (65..=256).contains(&self.dot),
+            "Sprite evaluation is called outside of expected cycle range or scanline range"
+        );
 
         // Read from primary oam odd cycle, write to secondary even cycle
         let address = self.oam_eval_props.curr_sprite * 4 + self.oam_eval_props.curr_byte;
@@ -174,11 +174,10 @@ impl PPU {
     }
 
     pub fn sprite_memory_fetch(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
-        if (self.scanline > 239 && self.scanline != 261) || !(257..=320).contains(&self.dot) {
-            panic!(
-                "Sprite memory fetch is called outside of expected cycle range or scanline range"
-            );
-        }
+        debug_assert!(
+            (self.scanline <= 239 || self.scanline == 261) && (257..=320).contains(&self.dot),
+            "Sprite memory fetch is called outside of expected cycle range or scanline range"
+        );
 
         // Set the sprite zero flag if found
         self.sprite_rendering_units[0].is_zero_sprite = self.oam_eval_props.sprite_zero_found;
@@ -193,9 +192,10 @@ impl PPU {
     /// Dummy reads to the read buffer while background shift registers
     /// are initializing.
     pub fn sprite_dummy_read(&mut self) -> Result<(), NESError> {
-        if (self.scanline > 239 && self.scanline != 261) || (self.dot > 0 && self.dot < 321) {
-            panic!("Sprite dummy read is called outside of expected cycle range or scanline range");
-        }
+        debug_assert!(
+            (self.scanline <= 239 || self.scanline == 261) && (self.dot == 0 || self.dot >= 321),
+            "Sprite dummy read is called outside of expected cycle range or scanline range"
+        );
 
         self.oam_eval_props.read_buffer = self
             .bus

@@ -128,9 +128,13 @@ impl BackgroundRenderingUnit {
                 self.attribute_top_latch = (self.attribute_next_tile_data_latch >> 7) & 0x01;
                 Ok(())
             }
-            _ => panic!(
-                "Coarse bits are not given in bit form: coarse_x_bit: {coarse_x_bit} coarse_y_bit: {coarse_y_bit}"
-            ),
+            _ => {
+                debug_assert!(
+                    false,
+                    "Coarse bits are not given in bit form: coarse_x_bit: {coarse_x_bit} coarse_y_bit: {coarse_y_bit}"
+                );
+                Ok(())
+            }
         }
     }
 }

@@ -38,12 +38,19 @@ impl DMA {
         ppu: &mut PPU,
         cartridge: &mut Cartridge,
     ) -> Result<(), NESError> {
+        debug_assert!(
+            self.enabled,
+            "Called DMA step when the DMA has not been scheduled."
+        );
+        debug_assert!(
+            self.curr_process.is_some(),
+            "Called DMA step when the DMA does not have a scheduled process."
+        );
         if !self.enabled {
-            panic!("Called DMA step when the DMA has not been scheduled.");
+            return Ok(());
         }
-
         let Some(dma_process) = self.curr_process else {
-            panic!("Called DMA step when the DMA does not have a scheduled process.");
+            return Ok(());
         };
 
         match dma_process {
