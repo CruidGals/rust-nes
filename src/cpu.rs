@@ -1,3 +1,7 @@
+/***
+ * Business logic for the 6502 CPU
+ */
+ 
 use crate::util::error::NESError;
 pub mod cpubus;
 pub mod dma;
@@ -7,12 +11,47 @@ pub mod instructions;
 #[cfg(test)]
 use crate::ppu::ppubus::PPUBus;
 use crate::{cartridge::Cartridge, ppu::PPU};
-/***
- * Business logic for the 6502 CPU
- */
+
 use crate::{cpu::dma::DMA, util::logger::Logger};
 use bitflags::bitflags;
 use cpubus::CPUBus;
+
+const NMI_VECTOR: u16 = 0xFFFA;
+const IRQ_VECTOR: u16 = 0xFFFE;
+
+/// Describes the BRK/IRQ/NMI sequence
+#[derive(Debug, Copy, Clone)]
+pub struct InterruptSequence {
+    pub software: bool, // Checks if caused by software (BRK)
+    pub vector: u16,    // Denotes the starting vector of interrupt
+}
+
+impl InterruptSequence {
+    pub const BRK: Self = Self {
+        software: true,
+        vector: IRQ_VECTOR,
+    };
+}
+
+/// A pair of interrupt requests
+#[derive(Debug, Default, Copy, Clone)]
+struct Lines {
+    nmi: bool,
+    irq: bool,
+}
+
+impl Lines {
+    /// Clears and returns the vector of the highest-priority request
+    fn take(&mut self) -> Option<u16> {
+        if std::mem::take(&mut self.nmi) {
+            Some(NMI_VECTOR)
+        } else if std::mem::take(&mut self.irq) {
+            Some(IRQ_VECTOR)
+        } else {
+            None
+        }
+    }
+}
 
 bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,6 +77,7 @@ pub struct CPU {
     pub p: StatusRegister, /* Status register */
 
     /* Instruction specific */
+    saved_opcode: u8,
     curr_opcode: Option<fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>>, /* opcode that is being done (in function form) */
     pub cycle_step: u8,            /* cycle that opcode is on */
     pub low_buffer: u8,            /* low read buffer when grabbing value */
@@ -54,6 +94,13 @@ pub struct CPU {
     /* Wiring */
     pub dma: DMA,
     pub bus: CPUBus,
+
+    /* Interrupt handling */
+    pub interrupt: Option<InterruptSequence>, // Set while BRK/IRQ/NMI sequence is running
+    pub previous_nmi: bool, // Captures the previous NMI value to view edge change
+    nmi_edge: bool,         // NMI edge seen by poll_nmi, not yet visible to sampled
+    sampled: Lines,         // Latest poll of the interrupt wires
+    armed: Lines,           // Poll result that the next opcode fetch acts on
 }
 
 impl CPU {
@@ -72,6 +119,7 @@ impl CPU {
             sp: 0xFD,
             p: StatusRegister::INTERRUPT,
 
+            saved_opcode: 0,
             curr_opcode: None,
             cycle_step: 1,
             low_buffer: 0,
@@ -86,20 +134,58 @@ impl CPU {
 
             dma: DMA::new(),
             bus: cpu_bus,
+
+            interrupt: None,
+            previous_nmi: false,
+            nmi_edge: false,
+            sampled: Lines::default(),
+            armed: Lines::default(),
         })
     }
 
     pub fn tick(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
-        // TODO stub: Polling PPU's NMI wire, the moment it turns on rather than if its on or not
-
         if let Some(op) = self.curr_opcode {
+            self.latch_interrupts(cartridge);
+
+            // Interrupt hijacking. Only hijack if inside a BRK/IRQ sequence. The
+            // sequence keeps its break flag; only the vector changes.
+            // Note that only NMI does hijacking, IRQ should not hijack a BRK.
+            if self.armed.nmi && self.cycle_step <= 5 {
+                if let Some(sequence) = &mut self.interrupt {
+                    self.armed.nmi = false;
+                    self.sampled.nmi = false;
+                    sequence.vector = NMI_VECTOR;
+                }
+            }
+
             op(self, ppu, cartridge)?;
         } else if self.dma.enabled {
             self.dma.step(&mut self.bus, ppu, cartridge)?;
             self.cycle_count += 1;
         } else {
-            let opcode = self.read(ppu, cartridge, self.pc)?;
-            self.curr_opcode = self.choose_opcode(opcode)?;
+            // Always read the opcode
+            self.saved_opcode = self.read(ppu, cartridge, self.pc)?;
+
+            if let Some(vector) = self.armed.take() {
+                if vector == NMI_VECTOR {
+                    self.sampled.nmi = false;
+                }
+                self.interrupt = Some(InterruptSequence {
+                    software: false,
+                    vector,
+                });
+
+                // Discard opcode and throw in 0x00 (BRK) instead
+                self.saved_opcode = 0x00;
+            } else {
+                // No interrupt, free to increment the program counter
+                if self.saved_opcode == 0x00 {
+                    self.interrupt = Some(InterruptSequence::BRK);
+                }
+                self.increment_pc();
+            }
+
+            self.curr_opcode = self.choose_opcode(self.saved_opcode)?;
             // Debug
             if let Some(logger) = &mut self.logger {
                 logger.reset_cpu_state(
@@ -111,16 +197,68 @@ impl CPU {
                     self.sp,
                     self.cycle_count,
                 );
-                logger.add_opcode(opcode);
+                logger.add_opcode(self.saved_opcode);
             }
 
-            self.increment_pc();
             self.step_cycle();
         }
 
-        // TODO: deal with interrup
+        // NMI edges reach `sampled` one CPU cycle after poll_nmi sees them, so
+        // this tick's latch_interrupts could not have used them
+        if std::mem::take(&mut self.nmi_edge) {
+            self.sampled.nmi = true;
+        }
 
         Ok(())
+    }
+
+    ///
+    /// Polls the NMI wire from the PPU.
+    /// In a 3 dot PPU sequence, this polling must happen in between
+    /// dots 1-2 to ensure correct PPU polling timing. This should be
+    /// done in the master tick function.
+    /// 
+    pub fn poll_nmi(&mut self, ppu: &mut PPU) {
+        // Detect an edge change (ideally from high to low)
+        if !self.previous_nmi && ppu.nmi {
+            // Moved into `sampled` at the end of the next tick (one cycle delay)
+            self.nmi_edge = true;
+        }
+
+        // Constantly poll the NMI wire
+        self.previous_nmi = ppu.nmi;
+    }
+
+    ///
+    /// Polls the IRQ wire to see if an interrupt must happen.
+    /// Due to a quirk in NES hardware, when the interrupt flag changes from
+    /// set to clear, one instruction must run before the armed IRQ flag
+    /// turns on. Thus polling must "lag behind".
+    /// 
+    /// TODO: Check APU's IRQ wire
+    /// 
+    pub fn poll_irq(&mut self, cartridge: &mut Cartridge) {
+        self.sampled.irq = cartridge.irq_pending() && !self.p.contains(StatusRegister::INTERRUPT);
+    }
+
+    ///
+    /// Copies the latest poll into the flags that the next opcode fetch acts on.
+    /// Taken branches skip some polls: a taken branch without a page cross
+    /// ignores the poll of its last cycle, and one with a page cross accumulates
+    /// the poll of its last cycle with the earlier one.
+    ///
+    fn latch_interrupts(&mut self, cartridge: &mut Cartridge) {
+        self.poll_irq(cartridge);
+
+        // Branch opcodes always fall on some multiple of this
+        let is_branch = self.saved_opcode & 0x1F == 0x10;
+
+        if is_branch && self.cycle_step == 4 {
+            self.armed.nmi |= self.sampled.nmi;
+            self.armed.irq |= self.sampled.irq;
+        } else if !is_branch || self.cycle_step != 3 {
+            self.armed = self.sampled;
+        }
     }
 
     ///
@@ -132,7 +270,7 @@ impl CPU {
     ) -> Result<Option<fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>>, NESError>
     {
         Ok(match opcode {
-            0x00 => Some(instructions::brk_op),
+            0x00 => Some(instructions::interrupt_op),
             0x01 => Some(|cpu, ppu, cartridge| {
                 instruction_template::indexed_indirect_addr_r(instructions::ora_op)(
                     cpu, ppu, cartridge,
@@ -806,6 +944,7 @@ impl CPU {
     /// all necessary buffers.
     ///
     pub fn finish_instruction(&mut self) -> Result<(), NESError> {
+        self.saved_opcode = 0;
         self.curr_opcode = None;
         self.cycle_step = 1;
         self.low_buffer = 0;
@@ -814,6 +953,7 @@ impl CPU {
         self.target_addr = 0;
         self.alu_buffer = 0;
         self.cycle_count += 1;
+        self.interrupt = None;
 
         /* Debug */
         self.instructions_ran += 1;
@@ -1101,5 +1241,249 @@ mod tests {
             ppu.memory_mapped_write(&mut cart, 0x2003, val).unwrap();
             assert_eq!(ppu.memory_mapped_read(&mut cart, 0x2004).unwrap(), val);
         }
+    }
+}
+
+/// Interrupt expectations from the 6502, checked by calling `tick`, `poll_nmi`,
+/// and `interrupt_op`. The assertions are the hardware results, not a trace of
+/// the current control flow.
+#[cfg(test)]
+mod interrupt_tests {
+    use super::*;
+    use crate::cpu::cpubus::CPUBus;
+
+    const NMI_HANDLER: u16 = 0xC000;
+    const IRQ_HANDLER: u16 = 0xD000;
+
+    fn vectors() -> (CPU, PPU, Cartridge) {
+        let mut prg_rom = vec![0u8; 16 * 1024];
+        let place = |rom: &mut [u8], addr: u16, value: u16| {
+            let offset = (addr & 0x3FFF) as usize;
+            rom[offset] = value as u8;
+            rom[offset + 1] = (value >> 8) as u8;
+        };
+        place(&mut prg_rom, 0xFFFA, NMI_HANDLER);
+        place(&mut prg_rom, 0xFFFE, IRQ_HANDLER);
+
+        let cartridge = test_cartridge_with_prg(&prg_rom);
+        let ppu = test_ppu();
+        let cpu = CPU::new(CPUBus::new(), false).unwrap();
+        (cpu, ppu, cartridge)
+    }
+
+    fn raise_nmi(cpu: &mut CPU, ppu: &mut PPU) {
+        ppu.nmi = false;
+        cpu.poll_nmi(ppu);
+        ppu.nmi = true;
+        cpu.poll_nmi(ppu);
+    }
+
+    fn stack(cpu: &CPU, ppu: &mut PPU, cartridge: &mut Cartridge, address: u16) -> u8 {
+        cpu.read(ppu, cartridge, address).unwrap()
+    }
+
+    /// Six cycles of the interrupt sequence, starting at cycle 2.
+    fn run_interrupt_sequence(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) {
+        for _ in 0..6 {
+            instructions::interrupt_op(cpu, ppu, cartridge).unwrap();
+        }
+    }
+
+    #[test]
+    fn poll_nmi_latches_only_the_rising_edge() {
+        let (mut cpu, mut ppu, _) = vectors();
+
+        ppu.nmi = false;
+        cpu.poll_nmi(&mut ppu);
+        assert!(!cpu.nmi_edge);
+
+        raise_nmi(&mut cpu, &mut ppu);
+        assert!(cpu.nmi_edge);
+        // Not visible to the CPU until the end of its next tick.
+        assert!(!cpu.sampled.nmi);
+
+        // The line staying high is not another edge.
+        cpu.nmi_edge = false;
+        cpu.poll_nmi(&mut ppu);
+        assert!(!cpu.nmi_edge);
+
+        // Dropping the line does not itself request an NMI.
+        ppu.nmi = false;
+        cpu.poll_nmi(&mut ppu);
+        assert!(!cpu.nmi_edge);
+
+        ppu.nmi = true;
+        cpu.poll_nmi(&mut ppu);
+        assert!(cpu.nmi_edge);
+    }
+
+    #[test]
+    fn software_brk_pushes_pc_plus_two_and_the_break_flag() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        cpu.pc = 0x0201;
+        cpu.sp = 0xFD;
+        cpu.cycle_step = 2;
+        cpu.interrupt = Some(InterruptSequence::BRK);
+        cpu.p = StatusRegister::CARRY;
+
+        run_interrupt_sequence(&mut cpu, &mut ppu, &mut cartridge);
+
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x02);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x02);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB), 0b0011_0001);
+        assert_eq!(cpu.pc, IRQ_HANDLER);
+        assert!(cpu.p.contains(StatusRegister::INTERRUPT));
+        assert_eq!(cpu.sp, 0xFA);
+    }
+
+    #[test]
+    fn hardware_irq_pushes_the_interrupted_pc_with_break_clear() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        cpu.pc = 0x1234;
+        cpu.sp = 0xFD;
+        cpu.cycle_step = 2;
+        cpu.interrupt = Some(InterruptSequence {
+            software: false,
+            vector: IRQ_VECTOR,
+        });
+        cpu.p = StatusRegister::CARRY;
+
+        run_interrupt_sequence(&mut cpu, &mut ppu, &mut cartridge);
+
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x12);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x34);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB), 0b0010_0001);
+        assert_eq!(cpu.pc, IRQ_HANDLER);
+        assert!(cpu.p.contains(StatusRegister::INTERRUPT));
+    }
+
+    #[test]
+    fn hardware_nmi_uses_the_nmi_vector_and_clears_break() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        cpu.pc = 0x1234;
+        cpu.sp = 0xFD;
+        cpu.cycle_step = 2;
+        cpu.interrupt = Some(InterruptSequence {
+            software: false,
+            vector: NMI_VECTOR,
+        });
+        cpu.p = StatusRegister::CARRY;
+
+        run_interrupt_sequence(&mut cpu, &mut ppu, &mut cartridge);
+
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x12);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x34);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB), 0b0010_0001);
+        assert_eq!(cpu.pc, NMI_HANDLER);
+    }
+
+    #[test]
+    fn brk_hijacked_by_nmi_keeps_the_break_flag_and_uses_the_nmi_vector() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        // Cycle 2 has not consumed the padding byte yet. PC is BRK + 1.
+        cpu.pc = 0x0201;
+        cpu.sp = 0xFD;
+        cpu.cycle_step = 2;
+        cpu.interrupt = Some(InterruptSequence {
+            software: true,
+            vector: NMI_VECTOR,
+        });
+        cpu.p = StatusRegister::CARRY;
+
+        run_interrupt_sequence(&mut cpu, &mut ppu, &mut cartridge);
+
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x02);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x02);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB), 0b0011_0001);
+        assert_eq!(cpu.pc, NMI_HANDLER);
+    }
+
+    #[test]
+    fn tick_services_a_latched_nmi_instead_of_the_fetched_opcode() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        cpu.pc = 0x0200;
+        cpu.sp = 0xFD;
+        cpu.p = StatusRegister::empty();
+        cpu.write(&mut ppu, &mut cartridge, 0x0200, 0xEA).unwrap();
+        cpu.armed.nmi = true;
+
+        for _ in 0..7 {
+            cpu.tick(&mut ppu, &mut cartridge).unwrap();
+        }
+
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x02);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x00);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB) & 0b0001_0000, 0);
+        assert_eq!(cpu.pc, NMI_HANDLER);
+        assert!(cpu.p.contains(StatusRegister::INTERRUPT));
+    }
+
+    #[test]
+    fn tick_services_a_latched_irq_with_break_clear() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        cpu.pc = 0x0200;
+        cpu.sp = 0xFD;
+        cpu.p = StatusRegister::empty();
+        cpu.write(&mut ppu, &mut cartridge, 0x0200, 0xEA).unwrap();
+        cpu.armed.irq = true;
+
+        for _ in 0..7 {
+            cpu.tick(&mut ppu, &mut cartridge).unwrap();
+        }
+
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x02);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x00);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB) & 0b0001_0000, 0);
+        assert_eq!(cpu.pc, IRQ_HANDLER);
+    }
+
+    #[test]
+    fn nmi_between_brk_cycles_4_and_5_hijacks_the_vector_only() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        cpu.pc = 0x0200;
+        cpu.sp = 0xFD;
+        cpu.p = StatusRegister::CARRY;
+        cpu.write(&mut ppu, &mut cartridge, 0x0200, 0x00).unwrap();
+
+        // Opcode fetch plus the next two cycles.
+        for _ in 0..3 {
+            cpu.tick(&mut ppu, &mut cartridge).unwrap();
+        }
+        // The edge reaches `sampled` one cycle late, so raising it during the
+        // PCL push makes it visible when the vector is chosen (before P is pushed).
+        raise_nmi(&mut cpu, &mut ppu);
+        for _ in 0..4 {
+            cpu.tick(&mut ppu, &mut cartridge).unwrap();
+        }
+
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x02);
+        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x02);
+        assert_eq!(
+            stack(&cpu, &mut ppu, &mut cartridge, 0x01FB) & 0b0011_0000,
+            0b0011_0000
+        );
+        assert_eq!(cpu.pc, NMI_HANDLER);
+    }
+
+    #[test]
+    fn nmi_on_the_last_cycle_of_a_branch_lets_the_next_instruction_run() {
+        let (mut cpu, mut ppu, mut cartridge) = vectors();
+        // BPL with N set is not taken: two cycles. The following byte is NOP.
+        cpu.pc = 0x0200;
+        cpu.sp = 0xFD;
+        cpu.p = StatusRegister::NEGATIVE;
+        cpu.write(&mut ppu, &mut cartridge, 0x0200, 0x10).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, 0x0201, 0x00).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, 0x0202, 0xEA).unwrap();
+
+        cpu.tick(&mut ppu, &mut cartridge).unwrap();
+        // The edge becomes visible on the branch's last cycle.
+        raise_nmi(&mut cpu, &mut ppu);
+        cpu.tick(&mut ppu, &mut cartridge).unwrap();
+        cpu.tick(&mut ppu, &mut cartridge).unwrap();
+
+        assert_eq!(cpu.saved_opcode, 0xEA);
+        assert_eq!(cpu.pc, 0x0203);
+        assert!(cpu.interrupt.is_none());
     }
 }

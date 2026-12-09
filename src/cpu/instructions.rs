@@ -1,4 +1,5 @@
 use crate::cartridge::Cartridge;
+use crate::cpu::InterruptSequence;
 use crate::ppu::PPU;
 
 use super::CPU;
@@ -602,11 +603,29 @@ pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
     }
 }
 
-pub fn brk_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn interrupt_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+    // The fetch sets this before the first cycle, so it is always present here
+    // Read it every cycle because an NMI can change the vector mid-sequence
+    debug_assert!(
+        cpu.interrupt.is_some(),
+        "interrupt_op called without an active interrupt sequence"
+    );
+    let sequence = cpu.interrupt.unwrap_or(InterruptSequence::BRK);
+
     match cpu.cycle_step {
         2 => {
-            // Padding byte. PC moves past it, so it is part of the instruction.
-            cpu.fetch(ppu, cartridge)?;
+            // Split up the read (taken from fetch function)
+            let byte = cpu.read(ppu, cartridge, cpu.pc)?;
+            if let Some(logger) = &mut cpu.logger {
+                logger.add_opcode(byte);
+            }
+
+            // Only a real BRK skips its padding byte, even if an NMI later
+            // hijacks the vector
+            if sequence.software {
+                cpu.increment_pc();
+            }
+
             cpu.step_cycle();
             Ok(())
         }
@@ -627,7 +646,12 @@ pub fn brk_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             Ok(())
         }
         5 => {
-            let status = cpu.p.bits() | 0b00110000; // Set break and unused flag
+            let status = if sequence.software {
+                cpu.p.bits() | 0b00110000 // Set break and unused flag
+            } else {
+                (cpu.p.bits() & 0b11101111) | 0b00100000 // Clear break flag, set unused
+            };
+
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
             cpu.write(ppu, cartridge, cpu.target_addr, status)?;
             cpu.decrement_sp();
@@ -636,14 +660,19 @@ pub fn brk_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         6 => {
             cpu.p.set(StatusRegister::INTERRUPT, true);
-            cpu.low_buffer = cpu.read(ppu, cartridge, 0xFFFE)?;
+            cpu.low_buffer = cpu.read(ppu, cartridge, sequence.vector)?;
             cpu.pc = (cpu.pc & 0xFF00) | u16::from(cpu.low_buffer);
             cpu.step_cycle();
             Ok(())
         }
         7 => {
-            cpu.high_buffer = cpu.read(ppu, cartridge, 0xFFFF)?;
+            cpu.high_buffer = cpu.read(ppu, cartridge, sequence.vector + 1)?;
             cpu.pc = (cpu.pc & 0xFF) | u16::from(cpu.high_buffer) << 8;
+
+            // The first instruction of the handler always runs. Drop any
+            // interrupt sampled during this sequence; a still-latched NMI
+            // edge is re-sampled on that instruction's own cycles.
+            cpu.armed = Default::default();
             cpu.finish_instruction()?;
             Ok(())
         }
@@ -1025,6 +1054,7 @@ mod tests {
         cpu.pc = 0x0201;
         cpu.sp = 0xFD;
         cpu.cycle_step = 2;
+        cpu.interrupt = Some(InterruptSequence::BRK);
         cpu.p.set(StatusRegister::CARRY, true);
 
         // Vector is in ROM. Writing $FFFE must not be what supplies $0300.
@@ -1035,12 +1065,12 @@ mod tests {
         assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0xFFFE).unwrap(), 0x00);
         assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0xFFFF).unwrap(), 0x03);
 
-        brk_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        brk_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        brk_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        brk_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        brk_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        brk_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
 
         // Pushed PC + 2 ($0202), then P with B and unused set
         assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x01FD).unwrap(), 0x02);

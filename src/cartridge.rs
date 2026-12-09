@@ -357,6 +357,11 @@ impl Cartridge {
     pub fn ppu_write(&mut self, addr: u16, value: u8) -> Result<(), NESError> {
         self.mapper.ppu_write(addr, value)
     }
+
+    /// Wraps the mapper's IRQ pending function to isolate access
+    pub fn irq_pending(&self) -> bool {
+        self.mapper.irq_pending()
+    }
 }
 
 #[cfg(test)]

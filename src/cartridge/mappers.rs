@@ -38,6 +38,12 @@ pub trait Mapper: std::fmt::Debug {
     /// Wrapper function to capture PPUP writes to the cartridge. Functionality is
     /// often used in bank switching; mapper controls the behavior of this.
     fn ppu_write(&mut self, addr: u16, value: u8) -> Result<(), NESError>;
+
+    /// For advanced mappers, mappers can trigger the IRQ. By default, this
+    /// return false.
+    fn irq_pending(&self) -> bool {
+        false
+    }
 }
 
 pub fn choose_mapper(
