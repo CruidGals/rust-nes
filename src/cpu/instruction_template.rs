@@ -1331,7 +1331,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Base $0100 + X = $05 → $0105, no page cross
         cpu.pc = 0x0000;
@@ -1366,7 +1366,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Base $01FE + X = $05 → dummy $0103, real $0203
         cpu.pc = 0x0000;
@@ -1409,7 +1409,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Base $0100 + X = $05 → still 5 cycles, dummy read on cycle 4
         cpu.pc = 0x0000;
@@ -1446,7 +1446,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Base $01FE + X = $05 → dummy $0103, write $0203
         cpu.pc = 0x0000;
@@ -1486,7 +1486,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.pc = 0x0000;
         cpu.cycle_step = 2;
@@ -1522,7 +1522,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.pc = 0x0100;
         cpu.cycle_step = 2;
@@ -1541,7 +1541,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.pc = 0x0100;
         cpu.cycle_step = 2;
@@ -1565,7 +1565,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Offset at $01FE; after the increment, PC is $01FF + $05 → $0204
         cpu.pc = 0x01FE;

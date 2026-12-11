@@ -111,7 +111,7 @@ impl PPU {
 
             /* Rendering attributes */
             scanline: 0,
-            dot: 0,
+            dot: 21,         // Follow cycle_count below
             cycle_count: 21, // Starts at 21 PPU cycles (7 cpu cycles * 3)
             background_rendering_unit: BackgroundRenderingUnit::new(),
 
@@ -133,6 +133,26 @@ impl PPU {
             data_bus: 0,
             bus,
         }
+    }
+
+    pub fn reset(&mut self) {
+        // After ever reset, CPU runs a 7 cycle sequence that
+        // we just hardcode
+        self.cycle_count += 21;
+        self.dot = 21;
+        self.scanline = 0;
+
+        // Register related
+        self.ppuctrl = PPUCTRL::empty();
+        self.ppumask = PPUMASK::empty();
+        self.read_buffer = 0;
+        self.w = false;
+        self.t = 0;
+        self.x = 0;
+        self.odd_frame = false;
+
+        // Other
+        self.nmi = false;
     }
 
     /// Performs a "tick", meaning take a PPU cycle.
@@ -275,6 +295,7 @@ impl PPU {
         }
 
         // TODO: Draw the pixel. Maybe a function that takes in color data into a screen function
+        
 
         self.step_cycle();
         Ok(())

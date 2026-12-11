@@ -701,7 +701,7 @@ mod tests {
     fn test_adc_op_overflow() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.a = 0x50;
         adc_op(&mut cpu, 0x50);
@@ -720,7 +720,7 @@ mod tests {
     fn test_adc_op_unsigned_carry() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.a = 0xFF;
         adc_op(&mut cpu, 0x01);
@@ -739,7 +739,7 @@ mod tests {
     fn test_adc_op_existing_carry() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.a = 0xFD;
         cpu.p.set(StatusRegister::CARRY, true);
@@ -759,7 +759,7 @@ mod tests {
     fn test_sbc_op_borrow() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // C = 1 means no incoming borrow
         cpu.a = 0x50;
@@ -780,7 +780,7 @@ mod tests {
     fn test_bit_op_nv_from_operand() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // A & value == 0, but bits 7 and 6 of the operand are set
         cpu.a = 0x00;
@@ -799,7 +799,7 @@ mod tests {
     fn test_bit_op_zero_from_and() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Same operand bits 7/6, but A & value != 0
         cpu.a = 0xC0;
@@ -818,7 +818,7 @@ mod tests {
     fn test_cmp_op_register_greater() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.a = 0x50;
         cmp_op(&mut cpu, 0x20);
@@ -836,7 +836,7 @@ mod tests {
     fn test_cmp_op_register_equal() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.a = 0x50;
         cmp_op(&mut cpu, 0x50);
@@ -854,7 +854,7 @@ mod tests {
     fn test_cmp_op_register_less() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.a = 0x20;
         cmp_op(&mut cpu, 0x50);
@@ -872,7 +872,7 @@ mod tests {
     fn test_rol_op_carry_through() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Bit 7 shifts into C; previous C shifts into bit 0
         cpu.p.set(StatusRegister::CARRY, true);
@@ -891,7 +891,7 @@ mod tests {
     fn test_ror_op_carry_through() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Bit 0 shifts into C; previous C shifts into bit 7
         cpu.p.set(StatusRegister::CARRY, true);
@@ -911,7 +911,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // JMP ($02FF): low byte at $02FF, high byte wraps to $0200
         cpu.pc = 0x0000;
@@ -937,7 +937,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // JSR $1234 at $01FF: operands at $0200/$0201; third byte is $0201
         cpu.pc = 0x0200;
@@ -965,7 +965,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Stack holds the JSR-style return address $0201
         cpu.pc = 0x0000;
@@ -991,7 +991,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         cpu.pc = 0x0000;
         cpu.sp = 0xFD;
@@ -1015,7 +1015,7 @@ mod tests {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // Stack byte has B set and unused clear
         cpu.pc = 0x0000;
@@ -1048,7 +1048,7 @@ mod tests {
         let mut cartridge = test_cartridge_with_prg(&prg_rom);
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
 
         // BRK at $0200: after the opcode fetch, PC is $0201 and BRK pushes PC + 2
         cpu.pc = 0x0201;

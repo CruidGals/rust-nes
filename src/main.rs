@@ -43,9 +43,9 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 /// For now it just returns an NES struct containing the dependencies
 /// required to use an NES
 fn power_up(rom: &[u8]) -> Result<NES, NESError> {
-    let cartridge = Cartridge::new(rom)?;
-    let ppu = PPU::new(PPUBus::new());
-    let cpu = CPU::new(CPUBus::new(), true)?;
+    let mut cartridge = Cartridge::new(rom)?;
+    let mut ppu = PPU::new(PPUBus::new());
+    let cpu = CPU::new(CPUBus::new(), true, &mut ppu, &mut cartridge)?;
 
     Ok(NES {
         cartridge,

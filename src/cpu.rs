@@ -104,18 +104,18 @@ pub struct CPU {
 }
 
 impl CPU {
-    pub fn new(cpu_bus: CPUBus, debug_mode: bool) -> Result<Self, NESError> {
+    pub fn new(cpu_bus: CPUBus, debug_mode: bool, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<Self, NESError> {
         let logger = if debug_mode {
             Some(Logger::new()?)
         } else {
             None
         };
 
-        Ok(Self {
+        let mut cpu = Self {
             a: 0,
             x: 0,
             y: 0,
-            pc: 0xFFFC,
+            pc: 0,
             sp: 0xFD,
             p: StatusRegister::INTERRUPT,
 
@@ -140,7 +140,42 @@ impl CPU {
             nmi_edge: false,
             sampled: Lines::default(),
             armed: Lines::default(),
-        })
+        };
+
+        // Grab reset vector and set to PC
+        let high_byte = cpu.bus.read(ppu, cartridge, 0xFFFD)?;
+        let low_byte = cpu.bus.read(ppu, cartridge, 0xFFFC)?;
+        cpu.pc = u16::from(high_byte) << 8 | u16::from(low_byte);
+
+        Ok(cpu)
+    }
+
+    ///
+    /// Controls reset behavior for the CPU. PPU resets before CPU, which ensures
+    /// correct NMI behavior.
+    /// See https://www.nesdev.org/wiki/CPU_power_up_state
+    /// 
+    pub fn reset(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+        self.finish_instruction()?;
+        self.cycle_count += 6; // cycle_count already incremented on finish_instruction
+        self.instructions_ran = 0;
+        self.dma = DMA::new();
+
+        // Reset interrupt stuff
+        self.armed = Lines::default();
+        self.sampled = Lines::default();
+        self.nmi_edge = false;
+        self.previous_nmi = ppu.nmi;
+
+        self.sp = self.sp.wrapping_sub(3);
+        self.p.set(StatusRegister::INTERRUPT, true);
+
+        // Grab reset vector and set to PC
+        let high_byte = self.bus.read(ppu, cartridge, 0xFFFD)?;
+        let low_byte = self.bus.read(ppu, cartridge, 0xFFFC)?;
+        self.pc = u16::from(high_byte) << 8 | u16::from(low_byte);
+
+        Ok(())
     }
 
     pub fn tick(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
@@ -1153,7 +1188,7 @@ mod tests {
         let mut cart = test_cartridge_with_prg(&prg_rom);
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut ppu, &mut cart).unwrap();
 
         // Fetch must come from PRG ROM. A CPU write to $8000 is an NROM no-op, so
         // this would stay LDA #$10 only if the cart mapping is real.
@@ -1214,7 +1249,7 @@ mod tests {
         let mut cart = test_cartridge_with_prg(&prg_rom);
         let mut ppu = test_ppu();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false).unwrap();
+        let mut cpu = CPU::new(bus, false, &mut ppu, &mut cart).unwrap();
 
         // Ensure all bytes in PRG_ROM are set correctly
         for val in 0u8..=0xFF {
@@ -1266,8 +1301,9 @@ mod interrupt_tests {
         place(&mut prg_rom, 0xFFFE, IRQ_HANDLER);
 
         let cartridge = test_cartridge_with_prg(&prg_rom);
-        let ppu = test_ppu();
-        let cpu = CPU::new(CPUBus::new(), false).unwrap();
+        let mut ppu = test_ppu();
+        let mut cartridge = cartridge;
+        let cpu = CPU::new(CPUBus::new(), false, &mut ppu, &mut cartridge).unwrap();
         (cpu, ppu, cartridge)
     }
 
