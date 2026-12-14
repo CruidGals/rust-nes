@@ -64,6 +64,7 @@ pub struct PPU {
     ppustatus: PPUSTATUS,
     oamaddr: u8,
     read_buffer: u8, // Simulate the read buffer
+    warmup: bool,    // flags if PPU is in warmup or not
 
     /* Wires */
     pub nmi: bool,
@@ -105,6 +106,7 @@ impl PPU {
             ppustatus: PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW,
             oamaddr: 0,
             read_buffer: 0,
+            warmup: true,
 
             /* Wiring */
             nmi: false,
@@ -150,6 +152,7 @@ impl PPU {
         self.t = 0;
         self.x = 0;
         self.odd_frame = false;
+        self.warmup = true;
 
         // Other
         self.nmi = false;
@@ -164,7 +167,8 @@ impl PPU {
 
         match self.scanline {
             0..=239 | 261 => {
-                // Grab pixels, even if rendering is off
+                // Grab pixels, even if rendering is off. Note that during warmup, rendering is
+                // turned off, so this function will give 0x00 as the pixel
                 if self.scanline != 261 && (1..=256).contains(&self.dot) {
                     pixel_color_info = self.determine_pixel();
                 }
@@ -175,6 +179,9 @@ impl PPU {
                         PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW | PPUSTATUS::SPRITE_ZERO_HIT,
                     );
                     self.toggle_nmi();
+
+                    // Turn off warmup
+                    self.warmup = false;
                 }
 
                 if rendering {
@@ -366,7 +373,14 @@ impl PPU {
             0x2007 => {
                 // Simulate 1 call delay
                 self.data_bus = self.read_buffer;
-                self.read_buffer = self.bus.read(cartridge, self.v)?;
+
+                // On warmup, this is forced to be 0
+                self.read_buffer = if self.warmup {
+                    0x00
+                } else {
+                    self.bus.read(cartridge, self.v)?
+                };
+                
                 self.increment_vram_addr();
                 Ok(self.data_bus)
             }
@@ -387,6 +401,15 @@ impl PPU {
         address: u16,
         value: u8,
     ) -> Result<(), NESError> {
+        // Invariant to all calls
+        self.data_bus = value;
+
+        // Return early if warming up.
+        // Only returns on PPUCTRL, PPUMASK, PPUSCROLL, and PPUADDR
+        if self.warmup && matches!(address & 0x07, 0 | 1 | 5 | 6){
+            return Ok(())
+        }
+
         match address {
             // PPUCTRL
             0x2000 => {
@@ -396,21 +419,18 @@ impl PPU {
                 self.ppuctrl = PPUCTRL::from_bits_truncate(value);
                 self.toggle_nmi(); // Make sure to toggle nmi if there
 
-                self.data_bus = value;
                 Ok(())
             }
 
             // PPUMASK
             0x2001 => {
                 self.ppumask = PPUMASK::from_bits_truncate(value);
-                self.data_bus = value;
                 Ok(())
             }
 
             // OAMADDR
             0x2003 => {
                 self.oamaddr = value;
-                self.data_bus = value;
                 Ok(())
             }
 
@@ -433,7 +453,6 @@ impl PPU {
                     self.increment_oam_addr();
                 }
 
-                self.data_bus = value;
                 Ok(())
             }
 
@@ -461,7 +480,6 @@ impl PPU {
                     self.w = true;
                 }
 
-                self.data_bus = value;
                 Ok(())
             }
 
@@ -485,7 +503,6 @@ impl PPU {
                     self.w = true;
                 }
 
-                self.data_bus = value;
                 Ok(())
             }
 
@@ -500,10 +517,8 @@ impl PPU {
 
             // All other MMIO read calls fills the data bus with with whatever
             // value was passed in
-            0x2002 => {
-                self.data_bus = value;
-                Ok(())
-            }
+            0x2002 => Ok(()),
+
             _ => Err(NESError::Unmapped {
                 address,
                 access_type: AccessType::PPUMMIOWrite,
@@ -637,8 +652,57 @@ mod tests {
     use super::*;
     use crate::cpu::test_cartridge;
 
+    /// A PPU that is past its warm-up period, so register writes take effect.
     fn new_ppu() -> PPU {
-        PPU::new(PPUBus::new())
+        let mut ppu = PPU::new(PPUBus::new());
+        ppu.warmup = false;
+        ppu
+    }
+
+    #[test]
+    fn test_warmup_ignores_ctrl_mask_scroll_and_addr_writes() {
+        let cartridge = &mut test_cartridge();
+        let mut ppu = PPU::new(PPUBus::new());
+        assert!(ppu.warmup);
+
+        write(&mut ppu, cartridge, 0x2000, 0xFF);
+        write(&mut ppu, cartridge, 0x2001, 0xFF);
+        write(&mut ppu, cartridge, 0x2005, 0xFF);
+        write(&mut ppu, cartridge, 0x2006, 0x3F);
+        assert_eq!(ppu.ppuctrl, PPUCTRL::empty());
+        assert_eq!(ppu.ppumask, PPUMASK::empty());
+        assert_eq!(ppu.t, 0);
+        assert!(!ppu.w);
+
+        // Other registers still work during warm-up.
+        write(&mut ppu, cartridge, 0x2003, 0x12);
+        assert_eq!(ppu.oamaddr, 0x12);
+    }
+
+    #[test]
+    fn test_warmup_ends_at_the_first_prerender_line() {
+        let cartridge = &mut test_cartridge();
+        let mut ppu = PPU::new(PPUBus::new());
+
+        while ppu.scanline != 261 || ppu.dot != 1 {
+            ppu.tick(cartridge).unwrap();
+        }
+        assert!(ppu.warmup);
+        ppu.tick(cartridge).unwrap();
+        assert!(!ppu.warmup);
+
+        write(&mut ppu, cartridge, 0x2000, 0x80);
+        assert_eq!(ppu.ppuctrl, PPUCTRL::VBLANK_NMI);
+    }
+
+    #[test]
+    fn test_reset_restarts_warmup() {
+        let cartridge = &mut test_cartridge();
+        let mut ppu = new_ppu();
+        ppu.reset();
+
+        write(&mut ppu, cartridge, 0x2000, 0x80);
+        assert_eq!(ppu.ppuctrl, PPUCTRL::empty());
     }
 
     fn write(ppu: &mut PPU, cartridge: &mut Cartridge, address: u16, value: u8) {
@@ -674,6 +738,9 @@ mod tests {
         // $2003 selects OAM. A read of $2003 itself is still the bus byte.
         write(&mut ppu, cartridge, 0x2003, 0x10);
         assert_eq!(read(&mut ppu, cartridge, 0x2005), 0x10);
+        // Rendering is on now ($2001 = $18), so move past dots 1-64 where
+        // $2004 reads return $FF during secondary OAM clear.
+        ppu.dot = 100;
         assert_eq!(read(&mut ppu, cartridge, 0x2004), 0x00);
 
         // Writing $2002 does not clear the write latch: the following $2006
