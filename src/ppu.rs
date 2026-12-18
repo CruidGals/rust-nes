@@ -207,97 +207,30 @@ impl PPU {
                     self.warmup = false;
                 }
 
+                // DOTS 1-256: Visible part of the horizontal scanline. During rendering,
+                // three things happen:
+                //  1. Pixel fetching. From the background and sprite unit shift registers,
+                //     we grab the pixel to draw. This happens above in the code in
+                //     determine_pixel()
+                //  2. Background memory fetch. This is an 8 cycle process that grabs the
+                //     nametable byte, attribute byte, and pattern table bytes to push
+                //     onto the shift registers
+                //  3. Sprite memory fetch. Another 8 cycle process that grabs information
+                //     about the sprite from OAM data, and fills the secondary OAM to be
+                //     used in the sprite rendering units.
+                //
+                // Fetching pixel data must happen first. This also happens regardless of
+                // whether rendering is on or not, so the determine pixel function happens
+                // outside of the if statement.
                 if rendering {
-                    // DOTS 1-256: Visible part of the horizontal scanline. During rendering,
-                    // three things happen:
-                    //  1. Pixel fetching. From the background and sprite unit shift registers,
-                    //     we grab the pixel to draw
-                    //  2. Background memory fetch. This is an 8 cycle process that grabs the
-                    //     nametable byte, attribute byte, and pattern table bytes to push
-                    //     onto the shift registers
-                    //
-                    // Fetching pixel data must happen first. This also happens regardless of
-                    // whether rendering is on or not, so the determine pixel function happens
-                    // outside of the if statement.
-                    match self.dot {
-                        // Perform pixel data fetching
-                        1..=256 => self.step_background_memory_fetch(cartridge)?,
-
-                        // Prefill shift registers, but we must shift as well
-                        321..=336 => {
-                            self.background_rendering_unit.shift_pattern_registers();
-                            self.background_rendering_unit.shift_attribute_registers();
-                            self.step_background_memory_fetch(cartridge)?;
-                        }
-
-                        // Unused nametable fetches
-                        338 | 340 => {
-                            let address = 0x2000 | (self.v & 0x0FFF);
-                            self.background_rendering_unit.nametable_latch =
-                                self.read(cartridge, address)?;
-                        }
-                        _ => {}
-                    }
+                    // Fetch background memory
+                    self.fetch_background_memory(cartridge)?;
 
                     // Performs the increments on coarse X and Y methodically
-                    match self.dot {
-                        // Perform the increment of horizontal v
-                        dot @ 8..256 if dot % 8 == 0 => self.increment_horizontal_v(),
+                    self.adjust_vram_address();
 
-                        // Increment both specifically on dot 256
-                        256 => {
-                            self.increment_horizontal_v();
-                            self.increment_vertical_v();
-                        }
-
-                        // hori(v) = hori(t)
-                        257 => {
-                            self.v = (self.v & !0x041F) | (self.t & 0x041F);
-                        }
-
-                        // vert(v) = vert(t) every tick ONLY ON scanline 261
-                        280..=304 if self.scanline == 261 => {
-                            self.v = (self.v & !0x7BE0) | (self.t & 0x7BE0);
-                        }
-
-                        // Perform the increment of horizontal v for the last 2 fetches
-                        dot @ 328..=336 if dot % 8 == 0 => self.increment_horizontal_v(),
-
-                        _ => {}
-                    }
-
-                    // Sprite Evaluation Steps
-                    //
-                    // There are four steps in the process:
-                    //   1. Clearing secondary OAM. From dots 1-64, entire contents of seconday OAM
-                    //      is set to $FF, effectively clearing the entire memory
-                    //   2. The PPU begins scanning for sprites that currently appear on the scanline.
-                    //      It only checks up to 8 sprites (the limit for secondary OAM) and any after,
-                    //      a sprite overflow flag will trigger. After the sprites have been populated,
-                    //      it will perform dummy reads until the next step. This happens from dots
-                    //      65-256
-                    //   3. Once the secondary OAM is filled, we spend 64 dots (257-320) to transfer
-                    //      this information into the sprite rendering units.
-                    //   4. For the last few dots, we perform dummy reads to secondary OAM to fill
-                    //      in the gaps that nothing happens.
-                    match self.dot {
-                        // Perform pixel data fetching
-                        1..=64 if self.scanline != 261 => self.secondary_oam_clear()?,
-                        65..=256 if self.scanline != 261 => self.sprite_evaluation()?,
-                        257..=320 => {
-                            // OAMADDR is set to zero every tick
-                            self.oamaddr = 0;
-
-                            self.sprite_memory_fetch(cartridge)?
-                        }
-                        321 => {
-                            // Reset the oam eval props
-                            self.oam_eval_props = OAMEvaluationFields::new();
-                            self.sprite_dummy_read()?;
-                        }
-                        322..=340 => self.sprite_dummy_read()?,
-                        _ => {}
-                    }
+                    // Fetch sprite data and perform sprite evaluation
+                    self.fetch_sprite_memory(cartridge)?;
                 }
             }
 

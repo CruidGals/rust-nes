@@ -1,6 +1,6 @@
 //! Isolates rendering functionality for the PPU
 
-use crate::ppu::{PPU, PPUMASK, PPUSTATUS};
+use crate::{cartridge::Cartridge, ppu::{PPU, PPUMASK, PPUSTATUS, sprite_eval::OAMEvaluationFields}, util::error::NESError};
 
 /// Actual rendering logic
 impl PPU {
@@ -11,7 +11,7 @@ impl PPU {
     /// NOTE: This function shifts the shift registers. Do NOT shift the
     /// registers after this function is called, as this function will
     /// handle it.
-    pub fn determine_pixel(&mut self) -> u8 {
+    pub(super) fn determine_pixel(&mut self) -> u8 {
         // Forced blanking: since background rendering and sprite rendering
         // is disabled, we don't actually shift the register. Instead, we
         // force return a full zero pixel
@@ -94,6 +94,104 @@ impl PPU {
 
         // With the data, return the value given by priority multiplexer
         priority_multiplexer(bg_pixel_data, sprite_pixel_data)
+    }
+
+    /// Performs a cycle-by-cycle memory fetch (or shift) of the background
+    /// pixel data registers. Every 8 cycles, the PPU grabs the nametable byte,
+    /// attribute table byte, and both pattern table low and high bytes. The
+    /// PPU stores these results inside the latches of the background rendering
+    /// unit, which will be used in the shift registers to grab the correct pixel.
+    pub(super) fn fetch_background_memory(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
+        match self.dot {
+            // Perform pixel data fetching
+            1..=256 => self.step_background_memory_fetch(cartridge)?,
+
+            // Prefill shift registers, but we must shift as well
+            321..=336 => {
+                self.background_rendering_unit.shift_pattern_registers();
+                self.background_rendering_unit.shift_attribute_registers();
+                self.step_background_memory_fetch(cartridge)?;
+            }
+
+            // Unused nametable fetches
+            338 | 340 => {
+                let address = 0x2000 | (self.v & 0x0FFF);
+                self.background_rendering_unit.nametable_latch =
+                    self.read(cartridge, address)?;
+            }
+            _ => {}
+        }
+
+        Ok(())
+    }
+
+    /// Adjusts the vram address (v) on a cycle-by-cycle basis. Changes the
+    /// coarse X (horizontally) or the coarse Y (vertically) depending on
+    /// which cycle the PPU is on.
+    pub(super) fn adjust_vram_address(&mut self) {
+        match self.dot {
+            // Perform the increment of horizontal v
+            dot @ 8..256 if dot % 8 == 0 => self.increment_horizontal_v(),
+
+            // Increment both specifically on dot 256
+            256 => {
+                self.increment_horizontal_v();
+                self.increment_vertical_v();
+            }
+
+            // hori(v) = hori(t)
+            257 => {
+                self.v = (self.v & !0x041F) | (self.t & 0x041F);
+            }
+
+            // vert(v) = vert(t) every tick ONLY ON scanline 261
+            280..=304 if self.scanline == 261 => {
+                self.v = (self.v & !0x7BE0) | (self.t & 0x7BE0);
+            }
+
+            // Perform the increment of horizontal v for the last 2 fetches
+            dot @ 328..=336 if dot % 8 == 0 => self.increment_horizontal_v(),
+
+            _ => {}
+        }
+    }
+
+    /// Fetches sprite data from OAM and fills the sprite rendering units and shift
+    /// registers.
+    /// 
+    /// There are four steps in the process:
+    ///   1. Clearing secondary OAM. From dots 1-64, entire contents of seconday OAM
+    ///      is set to $FF, effectively clearing the entire memory
+    ///   2. The PPU begins scanning for sprites that currently appear on the scanline.
+    ///      It only checks up to 8 sprites (the limit for secondary OAM) and any after,
+    ///      a sprite overflow flag will trigger. After the sprites have been populated,
+    ///      it will perform dummy reads until the next step. This happens from dots
+    ///      65-256
+    ///   3. Once the secondary OAM is filled, we spend 64 dots (257-320) to transfer
+    ///      this information into the sprite rendering units.
+    ///   4. For the last few dots, we perform dummy reads to secondary OAM to fill
+    ///      in the gaps that nothing happens.
+    pub(super) fn fetch_sprite_memory(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
+        match self.dot {
+            // Perform pixel data fetching
+            1..=64 if self.scanline != 261 => self.secondary_oam_clear()?,
+            65..=256 if self.scanline != 261 => self.sprite_evaluation()?,
+            257..=320 => {
+                // OAMADDR is set to zero every tick
+                self.oamaddr = 0;
+
+                self.sprite_memory_fetch(cartridge)?
+            }
+            321 => {
+                // Reset the oam eval props
+                self.oam_eval_props = OAMEvaluationFields::new();
+                self.sprite_dummy_read()?;
+            }
+            322..=340 => self.sprite_dummy_read()?,
+            _ => {}
+        }
+
+        Ok(())
     }
 }
 
