@@ -1,7 +1,7 @@
 /***
  * Business logic for the 6502 CPU
  */
- 
+
 use crate::util::error::NESError;
 pub mod cpubus;
 pub mod dma;
@@ -97,14 +97,19 @@ pub struct CPU {
 
     /* Interrupt handling */
     pub interrupt: Option<InterruptSequence>, // Set while BRK/IRQ/NMI sequence is running
-    pub previous_nmi: bool, // Captures the previous NMI value to view edge change
-    nmi_edge: bool,         // NMI edge seen by poll_nmi, not yet visible to sampled
-    sampled: Lines,         // Latest poll of the interrupt wires
-    armed: Lines,           // Poll result that the next opcode fetch acts on
+    pub previous_nmi: bool,                   // Captures the previous NMI value to view edge change
+    nmi_edge: bool, // NMI edge seen by poll_nmi, not yet visible to sampled
+    sampled: Lines, // Latest poll of the interrupt wires
+    armed: Lines,   // Poll result that the next opcode fetch acts on
 }
 
 impl CPU {
-    pub fn new(cpu_bus: CPUBus, debug_mode: bool, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<Self, NESError> {
+    pub fn new(
+        cpu_bus: CPUBus,
+        debug_mode: bool,
+        ppu: &mut PPU,
+        cartridge: &mut Cartridge,
+    ) -> Result<Self, NESError> {
         let logger = if debug_mode {
             Some(Logger::new()?)
         } else {
@@ -154,7 +159,7 @@ impl CPU {
     /// Controls reset behavior for the CPU. PPU resets before CPU, which ensures
     /// correct NMI behavior.
     /// See https://www.nesdev.org/wiki/CPU_power_up_state
-    /// 
+    ///
     pub fn reset(&mut self, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
         self.finish_instruction()?;
         self.cycle_count += 6; // cycle_count already incremented on finish_instruction
@@ -252,7 +257,7 @@ impl CPU {
     /// In a 3 dot PPU sequence, this polling must happen in between
     /// dots 1-2 to ensure correct PPU polling timing. This should be
     /// done in the master tick function.
-    /// 
+    ///
     pub fn poll_nmi(&mut self, ppu: &mut PPU) {
         // Detect an edge change (ideally from high to low)
         if !self.previous_nmi && ppu.nmi {
@@ -269,9 +274,9 @@ impl CPU {
     /// Due to a quirk in NES hardware, when the interrupt flag changes from
     /// set to clear, one instruction must run before the armed IRQ flag
     /// turns on. Thus polling must "lag behind".
-    /// 
+    ///
     /// TODO: Check APU's IRQ wire
-    /// 
+    ///
     pub fn poll_irq(&mut self, cartridge: &mut Cartridge) {
         self.sampled.irq = cartridge.irq_pending() && !self.p.contains(StatusRegister::INTERRUPT);
     }
@@ -1449,7 +1454,10 @@ mod interrupt_tests {
 
         assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x02);
         assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x00);
-        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB) & 0b0001_0000, 0);
+        assert_eq!(
+            stack(&cpu, &mut ppu, &mut cartridge, 0x01FB) & 0b0001_0000,
+            0
+        );
         assert_eq!(cpu.pc, NMI_HANDLER);
         assert!(cpu.p.contains(StatusRegister::INTERRUPT));
     }
@@ -1469,7 +1477,10 @@ mod interrupt_tests {
 
         assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FD), 0x02);
         assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FC), 0x00);
-        assert_eq!(stack(&cpu, &mut ppu, &mut cartridge, 0x01FB) & 0b0001_0000, 0);
+        assert_eq!(
+            stack(&cpu, &mut ppu, &mut cartridge, 0x01FB) & 0b0001_0000,
+            0
+        );
         assert_eq!(cpu.pc, IRQ_HANDLER);
     }
 

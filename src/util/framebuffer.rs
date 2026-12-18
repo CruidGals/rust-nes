@@ -10,6 +10,8 @@ impl Framebuffer {
     pub const HEIGHT: usize = 240;
 
     pub fn new() -> Self {
-        Self { pixels: vec![Color32::BLACK; Self::WIDTH * Self::HEIGHT] }
+        Self {
+            pixels: vec![Color32::BLACK; Self::WIDTH * Self::HEIGHT],
+        }
     }
 }

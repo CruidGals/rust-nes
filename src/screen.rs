@@ -3,8 +3,10 @@
 use std::time::{Duration, Instant};
 
 use eframe::{
-    CreationContext, Frame, egui::{
-        self, CentralPanel, Color32, ColorImage, Context, Image, TextureHandle, TextureOptions, Ui, ViewportBuilder,
+    CreationContext, Frame,
+    egui::{
+        self, CentralPanel, Color32, ColorImage, Context, Image, TextureHandle, TextureOptions, Ui,
+        ViewportBuilder,
     },
 };
 
@@ -54,7 +56,7 @@ impl NESApp {
     ///
     /// Updates the screen component with the new pixel values and applys
     /// it to the texture
-    /// 
+    ///
     pub fn update_screen(&mut self, pixels: &[Color32]) {
         self.image.pixels = pixels.iter().copied().collect();
 

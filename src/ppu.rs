@@ -166,7 +166,12 @@ impl PPU {
     }
 
     /// Performs a "tick", meaning take a PPU cycle.
-    pub fn tick(&mut self, cartridge: &mut Cartridge, palette: &Palette, screen: &mut NESApp) -> Result<(), NESError> {
+    pub fn tick(
+        &mut self,
+        cartridge: &mut Cartridge,
+        palette: &Palette,
+        screen: &mut NESApp,
+    ) -> Result<(), NESError> {
         let rendering = self
             .ppumask
             .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
@@ -179,7 +184,8 @@ impl PPU {
                 if self.scanline != 261 && (1..=256).contains(&self.dot) {
                     pixel_color_info = self.determine_pixel();
 
-                    let mut color_index = self.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
+                    let mut color_index =
+                        self.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
 
                     // Apply the greyscale
                     if self.ppumask.contains(PPUMASK::GREYSCALE) {
@@ -187,8 +193,10 @@ impl PPU {
                     }
 
                     // Grab and set the pixel (the dot is 1-indexed)
-                    let pos = (self.scanline as usize) * Framebuffer::WIDTH + ((self.dot as usize) - 1);
-                    self.framebuffer.pixels[pos] = self.grab_color_from_palette(color_index, palette);
+                    let pos =
+                        (self.scanline as usize) * Framebuffer::WIDTH + ((self.dot as usize) - 1);
+                    self.framebuffer.pixels[pos] =
+                        self.grab_color_from_palette(color_index, palette);
 
                     // If reached the end scanline and end dot, send an update to the screen
                     if self.scanline == 239 && self.dot == 256 {
@@ -249,7 +257,6 @@ impl PPU {
                 "Scanline has a value above 261, the max value it should have."
             ),
         }
-        
 
         self.step_cycle();
         Ok(())
@@ -327,7 +334,7 @@ impl PPU {
                 } else {
                     self.bus.read(cartridge, self.v)?
                 };
-                
+
                 self.increment_vram_addr();
                 Ok(self.data_bus)
             }
@@ -353,8 +360,8 @@ impl PPU {
 
         // Return early if warming up.
         // Only returns on PPUCTRL, PPUMASK, PPUSCROLL, and PPUADDR
-        if self.warmup && matches!(address & 0x07, 0 | 1 | 5 | 6){
-            return Ok(())
+        if self.warmup && matches!(address & 0x07, 0 | 1 | 5 | 6) {
+            return Ok(());
         }
 
         match address {
@@ -590,7 +597,10 @@ impl PPU {
     }
 
     fn grab_color_from_palette(&mut self, color_index: u8, palette: &Palette) -> Color32 {
-        debug_assert!(color_index <= 0x3F, "Color index not available in the palette.");
+        debug_assert!(
+            color_index <= 0x3F,
+            "Color index not available in the palette."
+        );
 
         // Build the color emphasis code (always from 0-7)
         // Always in order of BGR

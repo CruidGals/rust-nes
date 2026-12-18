@@ -603,7 +603,11 @@ pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
     }
 }
 
-pub fn interrupt_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn interrupt_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+) -> Result<(), NESError> {
     // The fetch sets this before the first cycle, so it is always present here
     // Read it every cycle because an NMI can change the vector mid-sequence
     debug_assert!(

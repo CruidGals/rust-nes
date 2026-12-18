@@ -27,8 +27,9 @@ pub fn load_palette_from_file(filepath: &str) -> Result<Palette, NESError> {
         let green_emphasis = (emphasis & 0b010) != 0;
         let red_emphasis = (emphasis & 0b001) != 0;
 
-        load_palette(&palette_file, blue_emphasis, green_emphasis, red_emphasis)
-            .unwrap_or_else(|| emphasize_palette(&base_palette, blue_emphasis, green_emphasis, red_emphasis))
+        load_palette(&palette_file, blue_emphasis, green_emphasis, red_emphasis).unwrap_or_else(
+            || emphasize_palette(&base_palette, blue_emphasis, green_emphasis, red_emphasis),
+        )
     });
 
     // Fill the palette struct
@@ -90,8 +91,13 @@ fn load_palette(
 ///
 /// Function used to manually emphasize the colors if not explicitly given in
 /// the palette. Each color is multiplied by the attentuation factor below
-/// 
-fn emphasize(color: Color32, blue_emphasis: bool, green_emphasis: bool, red_emphasis: bool) -> Color32 {
+///
+fn emphasize(
+    color: Color32,
+    blue_emphasis: bool,
+    green_emphasis: bool,
+    red_emphasis: bool,
+) -> Color32 {
     // Attentuation factor
     const ATTENUATION: f32 = 0.746;
 
@@ -117,7 +123,16 @@ fn emphasize(color: Color32, blue_emphasis: bool, green_emphasis: bool, red_emph
 
 ///
 /// Emphasize all colors of a palette
-/// 
-fn emphasize_palette(palette: &[Color32], blue_emphasis: bool, green_emphasis: bool, red_emphasis: bool) -> Vec<Color32> {
-    palette.iter().copied().map(|color| emphasize(color, blue_emphasis, green_emphasis, red_emphasis)).collect()
+///
+fn emphasize_palette(
+    palette: &[Color32],
+    blue_emphasis: bool,
+    green_emphasis: bool,
+    red_emphasis: bool,
+) -> Vec<Color32> {
+    palette
+        .iter()
+        .copied()
+        .map(|color| emphasize(color, blue_emphasis, green_emphasis, red_emphasis))
+        .collect()
 }

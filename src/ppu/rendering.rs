@@ -1,6 +1,10 @@
 //! Isolates rendering functionality for the PPU
 
-use crate::{cartridge::Cartridge, ppu::{PPU, PPUMASK, PPUSTATUS, sprite_eval::OAMEvaluationFields}, util::error::NESError};
+use crate::{
+    cartridge::Cartridge,
+    ppu::{PPU, PPUMASK, PPUSTATUS, sprite_eval::OAMEvaluationFields},
+    util::error::NESError,
+};
 
 /// Actual rendering logic
 impl PPU {
@@ -101,7 +105,10 @@ impl PPU {
     /// attribute table byte, and both pattern table low and high bytes. The
     /// PPU stores these results inside the latches of the background rendering
     /// unit, which will be used in the shift registers to grab the correct pixel.
-    pub(super) fn fetch_background_memory(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
+    pub(super) fn fetch_background_memory(
+        &mut self,
+        cartridge: &mut Cartridge,
+    ) -> Result<(), NESError> {
         match self.dot {
             // Perform pixel data fetching
             1..=256 => self.step_background_memory_fetch(cartridge)?,
@@ -116,8 +123,7 @@ impl PPU {
             // Unused nametable fetches
             338 | 340 => {
                 let address = 0x2000 | (self.v & 0x0FFF);
-                self.background_rendering_unit.nametable_latch =
-                    self.read(cartridge, address)?;
+                self.background_rendering_unit.nametable_latch = self.read(cartridge, address)?;
             }
             _ => {}
         }
@@ -158,7 +164,7 @@ impl PPU {
 
     /// Fetches sprite data from OAM and fills the sprite rendering units and shift
     /// registers.
-    /// 
+    ///
     /// There are four steps in the process:
     ///   1. Clearing secondary OAM. From dots 1-64, entire contents of seconday OAM
     ///      is set to $FF, effectively clearing the entire memory
@@ -171,7 +177,10 @@ impl PPU {
     ///      this information into the sprite rendering units.
     ///   4. For the last few dots, we perform dummy reads to secondary OAM to fill
     ///      in the gaps that nothing happens.
-    pub(super) fn fetch_sprite_memory(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
+    pub(super) fn fetch_sprite_memory(
+        &mut self,
+        cartridge: &mut Cartridge,
+    ) -> Result<(), NESError> {
         match self.dot {
             // Perform pixel data fetching
             1..=64 if self.scanline != 261 => self.secondary_oam_clear()?,
