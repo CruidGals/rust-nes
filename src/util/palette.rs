@@ -4,7 +4,7 @@ use super::error::NESError;
 use eframe::egui::Color32;
 
 pub struct Palette {
-    palettes: [Vec<Color32>; 8],
+    pub palettes: [Vec<Color32>; 8],
 }
 
 /// Read ALL color palettes (if available)

@@ -3,12 +3,12 @@
 use std::time::{Duration, Instant};
 
 use eframe::{
-    CreationContext, Frame,
-    egui::{
-        self, CentralPanel, Color32, ColorImage, Context, Image, TextureHandle, TextureOptions, Ui,
-        ViewportBuilder,
+    CreationContext, Frame, egui::{
+        self, CentralPanel, Color32, ColorImage, Context, Image, TextureHandle, TextureOptions, Ui, ViewportBuilder,
     },
 };
+
+use crate::util::framebuffer::Framebuffer;
 
 const FRAME_RATE: f64 = 60.0;
 
@@ -25,7 +25,7 @@ pub fn run_gui() -> eframe::Result<()> {
     )
 }
 
-struct NESApp {
+pub struct NESApp {
     image: ColorImage,
     texture: TextureHandle,
     frame: usize,
@@ -35,10 +35,12 @@ struct NESApp {
 
 impl NESApp {
     pub fn new(cc: &CreationContext) -> Self {
-        let image = ColorImage::filled([256, 240], Color32::RED);
-        let texture =
-            cc.egui_ctx
-                .load_texture("framebuffer", image.clone(), TextureOptions::NEAREST);
+        Self::with_context(&cc.egui_ctx)
+    }
+
+    pub(crate) fn with_context(ctx: &egui::Context) -> Self {
+        let image = ColorImage::filled([Framebuffer::WIDTH, Framebuffer::HEIGHT], Color32::BLACK);
+        let texture = ctx.load_texture("framebuffer", image.clone(), TextureOptions::NEAREST);
 
         Self {
             image,
@@ -47,6 +49,17 @@ impl NESApp {
             last_tick: Instant::now(),
             tick_interval: Duration::from_secs_f64(1.0 / FRAME_RATE),
         }
+    }
+
+    ///
+    /// Updates the screen component with the new pixel values and applys
+    /// it to the texture
+    /// 
+    pub fn update_screen(&mut self, pixels: &[Color32]) {
+        self.image.pixels = pixels.iter().copied().collect();
+
+        self.texture
+            .set(self.image.clone(), TextureOptions::NEAREST);
     }
 }
 
@@ -58,8 +71,6 @@ impl eframe::App for NESApp {
         // Only advance the pixel buffer when the exact interval has passed
         if now.duration_since(self.last_tick) >= self.tick_interval {
             self.last_tick = now;
-            self.texture
-                .set(self.image.clone(), TextureOptions::NEAREST);
         }
     }
 

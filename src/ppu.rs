@@ -5,7 +5,10 @@ pub mod rendering;
 pub mod sprite_eval;
 pub mod sprite_rendering_unit;
 
+use crate::screen::{self, NESApp};
 use crate::util::error::{AccessType, NESError};
+use crate::util::framebuffer::Framebuffer;
+use crate::util::palette::Palette;
 use crate::{
     cartridge::Cartridge,
     ppu::{
@@ -14,6 +17,7 @@ use crate::{
     },
 };
 use bitflags::bitflags;
+use eframe::egui::Color32;
 
 /***
  * Business logic for NES PPU
@@ -76,6 +80,7 @@ pub struct PPU {
     background_rendering_unit: BackgroundRenderingUnit,
     sprite_rendering_units: [SpriteRenderingUnit; 8],
     odd_frame: bool,
+    framebuffer: Framebuffer,
 
     /* Sprite mem fetch latches */
     pub sprite_empty: bool,
@@ -121,6 +126,7 @@ impl PPU {
             sprite_rendering_units: [SpriteRenderingUnit::new(0, 0, 0, 0, false); 8],
 
             odd_frame: false,
+            framebuffer: Framebuffer::new(),
 
             /* Sprite specific mem fetch */
             sprite_empty: false,
@@ -143,6 +149,7 @@ impl PPU {
         self.cycle_count += 21;
         self.dot = 21;
         self.scanline = 0;
+        self.framebuffer = Framebuffer::new();
 
         // Register related
         self.ppuctrl = PPUCTRL::empty();
@@ -159,7 +166,7 @@ impl PPU {
     }
 
     /// Performs a "tick", meaning take a PPU cycle.
-    pub fn tick(&mut self, cartridge: &mut Cartridge) -> Result<(), NESError> {
+    pub fn tick(&mut self, cartridge: &mut Cartridge, palette: &Palette, screen: &mut NESApp) -> Result<(), NESError> {
         let rendering = self
             .ppumask
             .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
@@ -171,6 +178,22 @@ impl PPU {
                 // turned off, so this function will give 0x00 as the pixel
                 if self.scanline != 261 && (1..=256).contains(&self.dot) {
                     pixel_color_info = self.determine_pixel();
+
+                    let mut color_index = self.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
+
+                    // Apply the greyscale
+                    if self.ppumask.contains(PPUMASK::GREYSCALE) {
+                        color_index &= 0x30;
+                    }
+
+                    // Grab and set the pixel (the dot is 1-indexed)
+                    let pos = (self.scanline as usize) * Framebuffer::WIDTH + ((self.dot as usize) - 1);
+                    self.framebuffer.pixels[pos] = self.grab_color_from_palette(color_index, palette);
+
+                    // If reached the end scanline and end dot, send an update to the screen
+                    if self.scanline == 239 && self.dot == 256 {
+                        screen.update_screen(&self.framebuffer.pixels);
+                    }
                 }
 
                 // Clear NMI and VBlank
@@ -293,15 +316,6 @@ impl PPU {
                 "Scanline has a value above 261, the max value it should have."
             ),
         }
-
-        let mut color_index = self.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
-
-        // Apply the greyscale
-        if self.ppumask.contains(PPUMASK::GREYSCALE) {
-            color_index &= 0x30;
-        }
-
-        // TODO: Draw the pixel. Maybe a function that takes in color data into a screen function
         
 
         self.step_cycle();
@@ -641,6 +655,17 @@ impl PPU {
 
         self.nmi = nmi_enable && vblank;
     }
+
+    fn grab_color_from_palette(&mut self, color_index: u8, palette: &Palette) -> Color32 {
+        debug_assert!(color_index <= 0x3F, "Color index not available in the palette.");
+
+        // Build the color emphasis code (always from 0-7)
+        // Always in order of BGR
+        let emphasis = self.ppumask.bits() >> 5;
+
+        // Return the color at the chosen palette
+        palette.palettes[emphasis as usize][color_index as usize]
+    }
 }
 
 // Testing matrix:
@@ -651,6 +676,7 @@ impl PPU {
 mod tests {
     use super::*;
     use crate::cpu::test_cartridge;
+    use crate::util::palette::load_palette_from_file;
 
     /// A PPU that is past its warm-up period, so register writes take effect.
     fn new_ppu() -> PPU {
@@ -683,12 +709,15 @@ mod tests {
     fn test_warmup_ends_at_the_first_prerender_line() {
         let cartridge = &mut test_cartridge();
         let mut ppu = PPU::new(PPUBus::new());
+        let palette = load_palette_from_file("palettes/2C02G_wiki.pal").unwrap();
+        let ctx = eframe::egui::Context::default();
+        let mut screen = NESApp::with_context(&ctx);
 
         while ppu.scanline != 261 || ppu.dot != 1 {
-            ppu.tick(cartridge).unwrap();
+            ppu.tick(cartridge, &palette, &mut screen).unwrap();
         }
         assert!(ppu.warmup);
-        ppu.tick(cartridge).unwrap();
+        ppu.tick(cartridge, &palette, &mut screen).unwrap();
         assert!(!ppu.warmup);
 
         write(&mut ppu, cartridge, 0x2000, 0x80);
