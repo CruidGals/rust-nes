@@ -4,7 +4,7 @@ use super::error::NESError;
 use eframe::egui::Color32;
 
 pub struct Palette {
-    palettes: [Option<Vec<Color32>>; 8],
+    palettes: [Vec<Color32>; 8],
 }
 
 /// Read ALL color palettes (if available)
@@ -13,24 +13,26 @@ pub fn load_palette_from_file(filepath: &str) -> Result<Palette, NESError> {
     let palette_file = std::fs::read(filepath)?;
 
     // Grab the first one
-    let normal_palette =
+    let base_palette =
         load_palette(&palette_file, false, false, false).ok_or_else(|| NESError::Palette {
             file: filepath.to_string(),
         })?;
 
+    let palettes = std::array::from_fn(|emphasis| {
+        if emphasis == 0 {
+            return base_palette.clone();
+        }
+
+        let blue_emphasis = (emphasis & 0b100) != 0;
+        let green_emphasis = (emphasis & 0b010) != 0;
+        let red_emphasis = (emphasis & 0b001) != 0;
+
+        load_palette(&palette_file, blue_emphasis, green_emphasis, red_emphasis)
+            .unwrap_or_else(|| emphasize_palette(&base_palette, blue_emphasis, green_emphasis, red_emphasis))
+    });
+
     // Fill the palette struct
-    Ok(Palette {
-        palettes: [
-            Some(normal_palette),
-            load_palette(&palette_file, false, false, true), // 001 (R)
-            load_palette(&palette_file, false, true, false), // 010 (G)
-            load_palette(&palette_file, false, true, true),  // 011 (RG)
-            load_palette(&palette_file, true, false, false), // 100 (B)
-            load_palette(&palette_file, true, false, true),  // 101 (RB)
-            load_palette(&palette_file, true, true, false),  // 110 (GB)
-            load_palette(&palette_file, true, true, true),   // 111 (RGB)
-        ],
-    })
+    Ok(Palette { palettes })
 }
 
 /// Loads a palette given a .pal file. Based on the emphasis given from PPUMASK,
@@ -83,4 +85,39 @@ fn load_palette(
     assert_eq!(palette.len(), 64);
 
     Some(palette)
+}
+
+///
+/// Function used to manually emphasize the colors if not explicitly given in
+/// the palette. Each color is multiplied by the attentuation factor below
+/// 
+fn emphasize(color: Color32, blue_emphasis: bool, green_emphasis: bool, red_emphasis: bool) -> Color32 {
+    // Attentuation factor
+    const ATTENUATION: f32 = 0.746;
+
+    let mut r = color.r() as f32;
+    let mut g = color.g() as f32;
+    let mut b = color.b() as f32;
+
+    if red_emphasis {
+        g *= ATTENUATION;
+        b *= ATTENUATION;
+    }
+    if green_emphasis {
+        r *= ATTENUATION;
+        b *= ATTENUATION;
+    }
+    if blue_emphasis {
+        r *= ATTENUATION;
+        g *= ATTENUATION;
+    }
+
+    Color32::from_rgb(r.round() as u8, g.round() as u8, b.round() as u8)
+}
+
+///
+/// Emphasize all colors of a palette
+/// 
+fn emphasize_palette(palette: &[Color32], blue_emphasis: bool, green_emphasis: bool, red_emphasis: bool) -> Vec<Color32> {
+    palette.iter().copied().map(|color| emphasize(color, blue_emphasis, green_emphasis, red_emphasis)).collect()
 }
