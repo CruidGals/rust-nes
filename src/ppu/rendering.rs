@@ -19,10 +19,7 @@ impl PPU {
         // Forced blanking: since background rendering and sprite rendering
         // is disabled, we don't actually shift the register. Instead, we
         // force return a full zero pixel
-        if !self
-            .ppumask
-            .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING)
-        {
+        if !self.rendering_enabled() {
             // Quirk, if v register points into palette ram, then the PPU outputs the color
             // at v & 0x1F instead of 0
             if (self.v & 0x3FFF) >= 0x3F00 {

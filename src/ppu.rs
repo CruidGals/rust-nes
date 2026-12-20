@@ -5,7 +5,7 @@ pub mod rendering;
 pub mod sprite_eval;
 pub mod sprite_rendering_unit;
 
-use crate::screen::{self, NESApp};
+use crate::screen::NESApp;
 use crate::util::error::{AccessType, NESError};
 use crate::util::framebuffer::Framebuffer;
 use crate::util::palette::Palette;
@@ -55,6 +55,12 @@ bitflags! {
 }
 
 #[derive(Debug)]
+enum ControlledDelay {
+    None,
+    PPUADDRSecondWrite(usize),
+}
+
+#[derive(Debug)]
 pub struct PPU {
     /* PPU Internal registers */
     v: u16, // Only use 15 bits
@@ -69,6 +75,7 @@ pub struct PPU {
     oamaddr: u8,
     read_buffer: u8, // Simulate the read buffer
     warmup: bool,    // flags if PPU is in warmup or not
+    delay: ControlledDelay, // Needed for delayed functionality
 
     /* Wires */
     pub nmi: bool,
@@ -112,6 +119,7 @@ impl PPU {
             oamaddr: 0,
             read_buffer: 0,
             warmup: true,
+            delay: ControlledDelay::None,
 
             /* Wiring */
             nmi: false,
@@ -160,6 +168,7 @@ impl PPU {
         self.x = 0;
         self.odd_frame = false;
         self.warmup = true;
+        self.delay = ControlledDelay::None;
 
         // Other
         self.nmi = false;
@@ -172,10 +181,7 @@ impl PPU {
         palette: &Palette,
         screen: &mut NESApp,
     ) -> Result<(), NESError> {
-        let rendering = self
-            .ppumask
-            .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
-        let mut pixel_color_info = 0x00;
+        let pixel_color_info;
 
         match self.scanline {
             0..=239 | 261 => {
@@ -185,7 +191,7 @@ impl PPU {
                     pixel_color_info = self.determine_pixel();
 
                     let mut color_index =
-                        self.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
+                        self.bus.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
 
                     // Apply the greyscale
                     if self.ppumask.contains(PPUMASK::GREYSCALE) {
@@ -230,7 +236,7 @@ impl PPU {
                 // Fetching pixel data must happen first. This also happens regardless of
                 // whether rendering is on or not, so the determine pixel function happens
                 // outside of the if statement.
-                if rendering {
+                if self.rendering_enabled() {
                     // Fetch background memory
                     self.fetch_background_memory(cartridge)?;
 
@@ -258,6 +264,10 @@ impl PPU {
             ),
         }
 
+        // Handle anything that is currently being delayed
+        self.handle_delay();
+
+        // Step forward in the cycle
         self.step_cycle();
         Ok(())
     }
@@ -308,11 +318,7 @@ impl PPU {
                 // return 0xFF:
                 //
                 // see: https://www.nesdev.org/wiki/PPU_sprite_evaluation
-                let rendering = self
-                    .ppumask
-                    .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
-
-                if rendering && (0..240).contains(&self.scanline) && (1..=64).contains(&self.dot) {
+                if self.rendering_enabled() && (0..240).contains(&self.scanline) && (1..=64).contains(&self.dot) {
                     self.data_bus = 0xFF;
                 } else {
                     self.data_bus = self.bus.read_oam(self.oamaddr)
@@ -322,18 +328,21 @@ impl PPU {
             }
 
             // PPUDATA
-            // TODO: Simulate coarse X or Y increment trigger if called
-            // during rendering
             0x2007 => {
-                // Simulate 1 call delay
-                self.data_bus = self.read_buffer;
+                if (0x3F00..=0x3FFF).contains(&self.v) {
+                    let mut palette_bits = self.bus.read(cartridge, self.v)?;
 
-                // On warmup, this is forced to be 0
-                self.read_buffer = if self.warmup {
-                    0x00
+                    if self.ppumask.contains(PPUMASK::GREYSCALE) {
+                        palette_bits &= 0x30;
+                    }
+
+                    self.data_bus = (self.data_bus & 0xC0) | (palette_bits & 0x3F);
+                    self.read_buffer = self.read(cartridge, self.v & 0x2FFF)?
                 } else {
-                    self.bus.read(cartridge, self.v)?
-                };
+                    // Simulate one call delay
+                    self.data_bus = self.read_buffer;
+                    self.read_buffer = self.read(cartridge, self.v)?;
+                }
 
                 self.increment_vram_addr();
                 Ok(self.data_bus)
@@ -394,12 +403,10 @@ impl PPU {
                 // the high 6 bits of oam_addr and doesn't actually perform a write
                 //
                 // see: https://www.nesdev.org/wiki/PPU_registers#OAMDATA_-_Sprite_RAM_data_($2004_read/write)
-                let rendering = self
-                    .ppumask
-                    .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING);
-
-                if rendering && ((0..240).contains(&self.scanline) || self.scanline == 261) {
-                    let mut high_bits = (self.oamaddr & !0x03) >> 6;
+                if self.rendering_enabled()
+                    && ((0..240).contains(&self.scanline) || self.scanline == 261)
+                {
+                    let mut high_bits = self.oamaddr >> 2;
                     high_bits = (high_bits + 1) & 0x3F;
                     self.oamaddr = (high_bits << 2) | (self.oamaddr & 0x03);
                 } else {
@@ -445,9 +452,8 @@ impl PPU {
                     self.t = (self.t & 0x7F00) | u16::from(value);
                     self.w = false;
 
-                    // TODO: implement a flag where after 1-1.5 cycles, we write t into v
-                    // and put this code in the tick() function for PPU
-                    self.v = self.t;
+                    // v is copied from t 2 PPU cycles after the second write
+                    self.delay = ControlledDelay::PPUADDRSecondWrite(2);
                 } else {
                     // 1st write, mimic:
                     // t: .CDEFGH ........ <- d: ..CDEFGH
@@ -461,10 +467,8 @@ impl PPU {
             }
 
             // PPUDATA
-            // TODO: Simulate coarse X or Y increment trigger if called
-            // during rendering
             0x2007 => {
-                self.bus.write(cartridge, self.v, value)?;
+                self.write(cartridge, self.v, value)?;
                 self.increment_vram_addr();
                 Ok(())
             }
@@ -487,17 +491,22 @@ impl PPU {
 impl PPU {
     /// Increments VRAM address by a perdetermined amount based on
     /// the state of bit 2 in $2000
-    /// TODO: Capture side effect of incrementing v during rendering,
-    /// where it increments coarse X and Y as well
+    /// Quirk: if in active rendering, perform a hori(v) and vert(v)
+    /// instead of incrementing vram address
     fn increment_vram_addr(&mut self) {
-        self.v += if self.ppuctrl.contains(PPUCTRL::VRAM_ADDR_INC) {
-            32
+        if self.rendering_enabled() && ((0..240).contains(&self.scanline) || self.scanline == 261) {
+            self.increment_horizontal_v();
+            self.increment_vertical_v();
         } else {
-            1
-        };
-
-        // Ensure that it stays within 15 bits (wrapping add)
-        self.v &= 0x7FFF;
+            self.v += if self.ppuctrl.contains(PPUCTRL::VRAM_ADDR_INC) {
+                32
+            } else {
+                1
+            };
+    
+            // Ensure that it stays within 15 bits (wrapping add)
+            self.v &= 0x7FFF;
+        }
     }
 
     /// Increments OAM address using wrapping add
@@ -514,11 +523,7 @@ impl PPU {
 
         if self.scanline == 261 {
             // CHECK IF NEED TO SKIP A DOT (if odd frame and rendering enabled)
-            if self.odd_frame
-                && self
-                    .ppumask
-                    .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING)
-            {
+            if self.odd_frame && self.rendering_enabled() {
                 self.dot = 1;
             }
 
@@ -587,6 +592,11 @@ impl PPU {
         self.v = (self.v & !0x03E0) | (coarse_y << 5);
     }
 
+    fn rendering_enabled(&self) -> bool {
+        self.ppumask
+            .intersects(PPUMASK::BACKGROUND_RENDERING | PPUMASK::SPRITE_RENDERING)
+    }
+
     /// Sets or clear the NMI wire based on whether both NMI enable
     /// and VBlank flag is turned on.
     fn toggle_nmi(&mut self) {
@@ -609,11 +619,23 @@ impl PPU {
         // Return the color at the chosen palette
         palette.palettes[emphasis as usize][color_index as usize]
     }
-}
 
-// Testing matrix:
-// - writes and reads of every $2000-$2007 register
-// - a $2002 read between the two writes of $2005 and of $2006
+    fn handle_delay(&mut self) {
+        match self.delay {
+            ControlledDelay::PPUADDRSecondWrite(count) => {
+                if count <= 1 {
+                    // Perform this delayed write
+                    self.v = self.t;
+                    self.delay = ControlledDelay::None;
+                } else {
+                    self.delay = ControlledDelay::PPUADDRSecondWrite(count - 1);
+                }
+            }
+
+            ControlledDelay::None => {}
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -685,11 +707,19 @@ mod tests {
         ppu.memory_mapped_read(cartridge, address).unwrap()
     }
 
+    /// Finish the delayed copy from `t` into `v` after the second `$2006` write.
+    fn apply_ppuaddr(ppu: &mut PPU) {
+        for _ in 0..2 {
+            ppu.handle_delay();
+        }
+    }
+
     /// Byte at `addr`, as a later `$2007` read would return it.
     fn read_vram(ppu: &mut PPU, cartridge: &mut Cartridge, addr: u16) -> u8 {
         read(ppu, cartridge, 0x2002);
         write(ppu, cartridge, 0x2006, (addr >> 8) as u8);
         write(ppu, cartridge, 0x2006, addr as u8);
+        apply_ppuaddr(ppu);
         let _stale = read(ppu, cartridge, 0x2007);
         read(ppu, cartridge, 0x2007)
     }
@@ -721,6 +751,7 @@ mod tests {
         write(&mut ppu, cartridge, 0x2002, 0x7F);
         assert_eq!(read(&mut ppu, cartridge, 0x2005), 0x7F);
         write(&mut ppu, cartridge, 0x2006, 0x40);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0x5A);
         assert_eq!(read_vram(&mut ppu, cartridge, 0x2040), 0x5A);
         assert_eq!(read_vram(&mut ppu, cartridge, 0x2000), 0x00);
@@ -749,6 +780,7 @@ mod tests {
         write(&mut ppu, cartridge, 0x2005, 0xC2);
         write(&mut ppu, cartridge, 0x2005, 0x00);
         write(&mut ppu, cartridge, 0x2006, 0x10);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0x5A);
 
         assert_eq!(read_vram(&mut ppu, cartridge, 0x2310), 0x5A);
@@ -766,6 +798,7 @@ mod tests {
         read(&mut ppu, cartridge, 0x2002);
         write(&mut ppu, cartridge, 0x2005, 0xC2);
         write(&mut ppu, cartridge, 0x2006, 0x10);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0x5A);
 
         assert_eq!(read_vram(&mut ppu, cartridge, 0x2010), 0x5A);
@@ -779,6 +812,7 @@ mod tests {
 
         write(&mut ppu, cartridge, 0x2006, 0x2C);
         write(&mut ppu, cartridge, 0x2006, 0x34);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0xAB);
 
         assert_eq!(read_vram(&mut ppu, cartridge, 0x2C34), 0xAB);
@@ -796,6 +830,7 @@ mod tests {
         read(&mut ppu, cartridge, 0x2002);
         write(&mut ppu, cartridge, 0x2006, 0x21);
         write(&mut ppu, cartridge, 0x2006, 0x40);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0xAB);
 
         assert_eq!(read_vram(&mut ppu, cartridge, 0x2140), 0xAB);
@@ -813,6 +848,7 @@ mod tests {
         write(&mut ppu, cartridge, 0x2005, 0x07);
         write(&mut ppu, cartridge, 0x2006, 0x20);
         write(&mut ppu, cartridge, 0x2006, 0x00);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0x5A);
 
         assert_eq!(read_vram(&mut ppu, cartridge, 0x2000), 0x5A);
@@ -854,11 +890,13 @@ mod tests {
 
         write(&mut ppu, cartridge, 0x2006, 0x2C);
         write(&mut ppu, cartridge, 0x2006, 0x34);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0x11);
         write(&mut ppu, cartridge, 0x2007, 0x22);
 
         write(&mut ppu, cartridge, 0x2006, 0x2C);
         write(&mut ppu, cartridge, 0x2006, 0x34);
+        apply_ppuaddr(&mut ppu);
         assert_eq!(read(&mut ppu, cartridge, 0x2007), 0x00);
         assert_eq!(read(&mut ppu, cartridge, 0x2007), 0x11);
         assert_eq!(read(&mut ppu, cartridge, 0x2007), 0x22);
@@ -872,6 +910,7 @@ mod tests {
         write(&mut ppu, cartridge, 0x2000, 0x04);
         write(&mut ppu, cartridge, 0x2006, 0x20);
         write(&mut ppu, cartridge, 0x2006, 0x00);
+        apply_ppuaddr(&mut ppu);
         write(&mut ppu, cartridge, 0x2007, 0x77);
         write(&mut ppu, cartridge, 0x2007, 0x88);
 
