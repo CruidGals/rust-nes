@@ -87,8 +87,8 @@ pub struct CPU {
     pub alu_buffer: u8,            /* buffer used to perform ops with ALU */
 
     /* Debug */
-    pub cycle_count: i32,
-    pub instructions_ran: i32,
+    pub cycle_count: u64,
+    pub instructions_ran: u64,
     pub logger: Option<Logger>,
 
     /* Wiring */

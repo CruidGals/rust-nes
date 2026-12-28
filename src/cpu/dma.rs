@@ -62,7 +62,7 @@ impl DMA {
 
 impl DMA {
     /// OAMDMA; purposely lightweight to handle edge case of multiple writes.
-    pub fn begin_oamdma(&mut self, cpu_cycle_count: i32, starting_high_byte: u8) {
+    pub fn begin_oamdma(&mut self, cpu_cycle_count: u64, starting_high_byte: u8) {
         // If odd cycle, we do 2 synchronization steps
         // If even cycle, we do 1 synchronization step
         // Thus, we can start actual DMA operations at cycle 0, where

@@ -83,7 +83,7 @@ pub struct PPU {
     /* Rendering attributes */
     scanline: u16,
     dot: u16,
-    cycle_count: i32,
+    cycle_count: u64,
     background_rendering_unit: BackgroundRenderingUnit,
     sprite_rendering_units: [SpriteRenderingUnit; 8],
     odd_frame: bool,
@@ -221,6 +221,11 @@ impl PPU {
                     self.warmup = false;
                 }
 
+                // Regardless of whether rendering is on, clear sprite props on dot 321
+                if self.dot == 321 {
+                    self.oam_eval_props = OAMEvaluationFields::new();
+                }
+
                 // DOTS 1-256: Visible part of the horizontal scanline. During rendering,
                 // three things happen:
                 //  1. Pixel fetching. From the background and sprite unit shift registers,
@@ -329,19 +334,21 @@ impl PPU {
 
             // PPUDATA
             0x2007 => {
-                if (0x3F00..=0x3FFF).contains(&self.v) {
-                    let mut palette_bits = self.bus.read(cartridge, self.v)?;
+                let wrapped_val = self.v & 0x3FFF;
+
+                if (0x3F00..=0x3FFF).contains(&wrapped_val) {
+                    let mut palette_bits = self.bus.read(cartridge, wrapped_val)?;
 
                     if self.ppumask.contains(PPUMASK::GREYSCALE) {
                         palette_bits &= 0x30;
                     }
 
                     self.data_bus = (self.data_bus & 0xC0) | (palette_bits & 0x3F);
-                    self.read_buffer = self.read(cartridge, self.v & 0x2FFF)?
+                    self.read_buffer = self.read(cartridge, wrapped_val & 0x2FFF)?
                 } else {
                     // Simulate one call delay
                     self.data_bus = self.read_buffer;
-                    self.read_buffer = self.read(cartridge, self.v)?;
+                    self.read_buffer = self.read(cartridge, wrapped_val)?;
                 }
 
                 self.increment_vram_addr();
@@ -468,7 +475,8 @@ impl PPU {
 
             // PPUDATA
             0x2007 => {
-                self.write(cartridge, self.v, value)?;
+                let wrapped_val = self.v & 0x3FFF;
+                self.write(cartridge, wrapped_val, value)?;
                 self.increment_vram_addr();
                 Ok(())
             }
@@ -926,5 +934,83 @@ mod tests {
 
         assert!(ppu.memory_mapped_read(cartridge, 0x4014).is_err());
         assert!(ppu.memory_mapped_write(cartridge, 0x4014, 0x00).is_err());
+    }
+
+    /// Ticks until the PPU is about to run the given scanline and dot.
+    fn tick_until(
+        ppu: &mut PPU,
+        cartridge: &mut Cartridge,
+        scanline: u16,
+        dot: u16,
+    ) -> Result<(), NESError> {
+        let palette = load_palette_from_file("palettes/2C02G_wiki.pal")?;
+        let ctx = eframe::egui::Context::default();
+        let mut screen = NESApp::with_context(&ctx);
+
+        while ppu.scanline != scanline || ppu.dot != dot {
+            ppu.tick(cartridge, &palette, &mut screen)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn test_ppudata_mirrors_addresses_above_3fff() {
+        let cartridge = &mut test_cartridge();
+        let mut ppu = new_ppu();
+
+        // Backdrop color, read back through its mirror at the end
+        write(&mut ppu, cartridge, 0x2006, 0x3F);
+        write(&mut ppu, cartridge, 0x2006, 0x00);
+        tick_until(&mut ppu, cartridge, 0, 30).unwrap();
+        write(&mut ppu, cartridge, 0x2007, 0x21);
+
+        // $2006 can only reach $3FFF, so step past it 32 bytes at a time
+        write(&mut ppu, cartridge, 0x2000, 0x04);
+        write(&mut ppu, cartridge, 0x2006, 0x3F);
+        write(&mut ppu, cartridge, 0x2006, 0xE0);
+        tick_until(&mut ppu, cartridge, 0, 40).unwrap();
+        for _ in (0x3FE0..0x6000).step_by(32) {
+            read(&mut ppu, cartridge, 0x2007);
+        }
+
+        // $6000 mirrors $2000
+        write(&mut ppu, cartridge, 0x2007, 0x5A);
+
+        // $7F00 mirrors $3F00, and palette reads are not delayed by a read
+        for _ in (0x6020..0x7F00).step_by(32) {
+            read(&mut ppu, cartridge, 0x2007);
+        }
+        assert_eq!(read(&mut ppu, cartridge, 0x2007) & 0x3F, 0x21);
+
+        assert_eq!(read_vram(&mut ppu, cartridge, 0x2000), 0x5A);
+    }
+
+    #[test]
+    fn test_sprite_evaluation_restarts_after_rendering_is_toggled_mid_line() {
+        let cartridge = &mut test_cartridge();
+        let mut ppu = new_ppu();
+
+        // Eight sprites at Y = 100 fill secondary OAM, the rest are off screen
+        write(&mut ppu, cartridge, 0x2003, 0x00);
+        for sprite in 0..64 {
+            let y = if sprite < 8 { 100 } else { 0xFF };
+            for byte in [y, 0x00, 0x00, 0x00] {
+                write(&mut ppu, cartridge, 0x2004, byte);
+            }
+        }
+
+        // Rendering is off while evaluation would normally be reset (dot 321)
+        tick_until(&mut ppu, cartridge, 100, 0).unwrap();
+        write(&mut ppu, cartridge, 0x2001, 0x18);
+        tick_until(&mut ppu, cartridge, 100, 300).unwrap();
+        write(&mut ppu, cartridge, 0x2001, 0x00);
+        tick_until(&mut ppu, cartridge, 100, 325).unwrap();
+        write(&mut ppu, cartridge, 0x2001, 0x18);
+
+        // The next line must evaluate from scratch and find the sprites again
+        tick_until(&mut ppu, cartridge, 101, 257).unwrap();
+        for slot in 0..8 {
+            assert_eq!(ppu.bus.read_secondary_oam(slot * 4).unwrap(), 100);
+        }
     }
 }

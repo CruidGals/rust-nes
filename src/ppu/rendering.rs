@@ -188,11 +188,7 @@ impl PPU {
 
                 self.sprite_memory_fetch(cartridge)?
             }
-            321 => {
-                // Reset the oam eval props
-                self.oam_eval_props = OAMEvaluationFields::new();
-                self.sprite_dummy_read()?;
-            }
+            321 => self.sprite_dummy_read()?,
             322..=340 => self.sprite_dummy_read()?,
             _ => {}
         }

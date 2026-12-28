@@ -11,7 +11,7 @@ struct CPUState {
     y: u8,
     p: u8,
     sp: u8,
-    cycle_count: i32,
+    cycle_count: u64,
 }
 
 impl CPUState {
@@ -81,7 +81,7 @@ impl Logger {
         y: u8,
         p: u8,
         sp: u8,
-        cycle_count: i32,
+        cycle_count: u64,
     ) {
         self.cpu_state.opcodes = vec![];
         self.cpu_state.pc = pc;
