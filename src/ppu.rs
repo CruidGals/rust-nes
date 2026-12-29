@@ -5,7 +5,6 @@ pub mod rendering;
 pub mod sprite_eval;
 pub mod sprite_rendering_unit;
 
-use crate::screen::NESApp;
 use crate::util::error::{AccessType, NESError};
 use crate::util::framebuffer::Framebuffer;
 use crate::util::palette::Palette;
@@ -87,7 +86,7 @@ pub struct PPU {
     background_rendering_unit: BackgroundRenderingUnit,
     sprite_rendering_units: [SpriteRenderingUnit; 8],
     odd_frame: bool,
-    framebuffer: Framebuffer,
+    pub framebuffer: Framebuffer,
 
     /* Sprite mem fetch latches */
     pub sprite_empty: bool,
@@ -179,9 +178,9 @@ impl PPU {
         &mut self,
         cartridge: &mut Cartridge,
         palette: &Palette,
-        screen: &mut NESApp,
-    ) -> Result<(), NESError> {
+    ) -> Result<bool, NESError> {
         let pixel_color_info;
+        let mut frame_done = false;
 
         match self.scanline {
             0..=239 | 261 => {
@@ -206,7 +205,7 @@ impl PPU {
 
                     // If reached the end scanline and end dot, send an update to the screen
                     if self.scanline == 239 && self.dot == 256 {
-                        screen.update_screen(&self.framebuffer.pixels);
+                        frame_done = true;
                     }
                 }
 
@@ -274,7 +273,7 @@ impl PPU {
 
         // Step forward in the cycle
         self.step_cycle();
-        Ok(())
+        Ok(frame_done)
     }
 }
 
@@ -683,14 +682,12 @@ mod tests {
         let cartridge = &mut test_cartridge();
         let mut ppu = PPU::new(PPUBus::new());
         let palette = load_palette_from_file("palettes/2C02G_wiki.pal").unwrap();
-        let ctx = eframe::egui::Context::default();
-        let mut screen = NESApp::with_context(&ctx);
 
         while ppu.scanline != 261 || ppu.dot != 1 {
-            ppu.tick(cartridge, &palette, &mut screen).unwrap();
+            ppu.tick(cartridge, &palette).unwrap();
         }
         assert!(ppu.warmup);
-        ppu.tick(cartridge, &palette, &mut screen).unwrap();
+        ppu.tick(cartridge, &palette).unwrap();
         assert!(!ppu.warmup);
 
         write(&mut ppu, cartridge, 0x2000, 0x80);
@@ -944,11 +941,9 @@ mod tests {
         dot: u16,
     ) -> Result<(), NESError> {
         let palette = load_palette_from_file("palettes/2C02G_wiki.pal")?;
-        let ctx = eframe::egui::Context::default();
-        let mut screen = NESApp::with_context(&ctx);
 
         while ppu.scanline != scanline || ppu.dot != dot {
-            ppu.tick(cartridge, &palette, &mut screen)?;
+            ppu.tick(cartridge, &palette)?;
         }
         Ok(())
     }

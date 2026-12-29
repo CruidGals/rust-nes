@@ -2,6 +2,7 @@ use std::error::Error;
 
 use crate::util::error::NESError;
 
+use crate::util::palette::{self, Palette, load_palette_from_file};
 use crate::{
     cartridge::Cartridge,
     cpu::{CPU, cpubus::CPUBus},
@@ -16,9 +17,21 @@ mod screen;
 mod util;
 
 pub struct NES {
-    cartridge: Cartridge,
-    cpu: CPU,
-    ppu: PPU,
+    pub cartridge: Cartridge,
+    pub cpu: CPU,
+    pub ppu: PPU,
+}
+
+impl NES {
+    pub fn tick(&mut self, palette: &Palette) -> Result<bool, NESError> {
+        let mut frame_done = self.ppu.tick(&mut self.cartridge, palette)?;
+        self.cpu.poll_nmi(&mut self.ppu);
+        frame_done |= self.ppu.tick(&mut self.cartridge, palette)?;
+        frame_done |= self.ppu.tick(&mut self.cartridge, palette)?;
+        self.cpu.tick(&mut self.ppu, &mut self.cartridge)?;
+
+        Ok(frame_done)
+    }
 }
 
 fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -45,7 +58,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
 fn power_up(rom: &[u8]) -> Result<NES, NESError> {
     let mut cartridge = Cartridge::new(rom)?;
     let mut ppu = PPU::new(PPUBus::new());
-    let cpu = CPU::new(CPUBus::new(), true, &mut ppu, &mut cartridge)?;
+    let cpu = CPU::new(CPUBus::new(), false, &mut ppu, &mut cartridge)?;
 
     Ok(NES {
         cartridge,
