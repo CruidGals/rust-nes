@@ -34,7 +34,7 @@ impl CPUBus {
             0x2000..=0x3FFF => Ok(ppu.memory_mapped_read(cartridge, 0x2000 | (address & 0x07))?),
 
             // TODO: Placeholder controller reads, make sure to implement before testing
-            0x4016 | 0x4017 => Ok(0x40),
+            0x4000..=0x5FFF => Ok(0x40),
 
             // Catridge reads (hold interrupt vectors too)
             0x6000..=0xFFFF => cartridge.cpu_read(address),

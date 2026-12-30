@@ -54,7 +54,7 @@ impl NESApp {
             .unwrap_or_else(|_e| panic!("Default palette file is not present in emulator."));
 
         // TEMPORARY
-        let rom = std::fs::read("roms/nestest.nes").unwrap();
+        let rom = std::fs::read("roms/Super Mario Bros. (Japan, USA).nes").unwrap();
         let nes = power_up(&rom).unwrap();
 
         Self {
