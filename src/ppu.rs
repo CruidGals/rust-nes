@@ -769,11 +769,12 @@ mod tests {
         let cartridge = &mut test_cartridge();
         let mut ppu = new_ppu();
 
+        // VBlank starts clear (see `PPU::new`).
         assert_eq!(
             read(&mut ppu, cartridge, 0x2002),
-            (PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW).bits()
+            PPUSTATUS::SPRITE_OVERFLOW.bits()
         );
-        assert_eq!(read(&mut ppu, cartridge, 0x2000), 0xA0);
+        assert_eq!(read(&mut ppu, cartridge, 0x2000), 0x20);
     }
 
     #[test]

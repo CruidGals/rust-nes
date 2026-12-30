@@ -335,7 +335,7 @@ mod tests {
         ppu.dot = 9;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0x00, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x11);
-        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xE0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0x60);
 
         let mut ppu = new_ppu();
         load_background_pixel(&mut ppu);
@@ -343,14 +343,14 @@ mod tests {
         ppu.dot = 9;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0b100, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x01);
-        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xE0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0x60);
 
         let mut ppu = new_ppu();
         ppu.ppumask = PPUMASK::SPRITE_RENDERING;
         ppu.dot = 1;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0x00, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x00);
-        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xA0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0x20);
 
         let mut ppu = new_ppu();
         load_background_pixel(&mut ppu);
@@ -358,6 +358,6 @@ mod tests {
         ppu.dot = 256;
         ppu.sprite_rendering_units[0] = SpriteRenderingUnit::new(0x80, 0x00, 0x00, 0, true);
         assert_eq!(ppu.determine_pixel(), 0x11);
-        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0xA0);
+        assert_eq!(ppu.memory_mapped_read(cartridge, 0x2002).unwrap(), 0x20);
     }
 }

@@ -15,6 +15,7 @@ mod cpu;
 mod ppu;
 mod screen;
 mod util;
+mod controller;
 
 pub struct NES {
     pub cartridge: Cartridge,
