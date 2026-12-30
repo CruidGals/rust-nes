@@ -72,8 +72,8 @@ pub struct PPU {
     ppumask: PPUMASK,
     ppustatus: PPUSTATUS,
     oamaddr: u8,
-    read_buffer: u8, // Simulate the read buffer
-    warmup: bool,    // flags if PPU is in warmup or not
+    read_buffer: u8,        // Simulate the read buffer
+    warmup: bool,           // flags if PPU is in warmup or not
     delay: ControlledDelay, // Needed for delayed functionality
 
     /* Wires */
@@ -176,11 +176,7 @@ impl PPU {
     }
 
     /// Performs a "tick", meaning take a PPU cycle.
-    pub fn tick(
-        &mut self,
-        cartridge: &mut Cartridge,
-        palette: &Palette,
-    ) -> Result<bool, NESError> {
+    pub fn tick(&mut self, cartridge: &mut Cartridge, palette: &Palette) -> Result<bool, NESError> {
         let pixel_color_info;
         let mut frame_done = false;
 
@@ -191,8 +187,10 @@ impl PPU {
                 if self.scanline != 261 && (1..=256).contains(&self.dot) {
                     pixel_color_info = self.determine_pixel();
 
-                    let mut color_index =
-                        self.bus.read(cartridge, 0x3F00 | u16::from(pixel_color_info))? & 0x3F;
+                    let mut color_index = self
+                        .bus
+                        .read(cartridge, 0x3F00 | u16::from(pixel_color_info))?
+                        & 0x3F;
 
                     // Apply the greyscale
                     if self.ppumask.contains(PPUMASK::GREYSCALE) {
@@ -324,7 +322,10 @@ impl PPU {
                 // return 0xFF:
                 //
                 // see: https://www.nesdev.org/wiki/PPU_sprite_evaluation
-                if self.rendering_enabled() && (0..240).contains(&self.scanline) && (1..=64).contains(&self.dot) {
+                if self.rendering_enabled()
+                    && (0..240).contains(&self.scanline)
+                    && (1..=64).contains(&self.dot)
+                {
                     self.data_bus = 0xFF;
                 } else {
                     self.data_bus = self.bus.read_oam(self.oamaddr)
@@ -512,7 +513,7 @@ impl PPU {
             } else {
                 1
             };
-    
+
             // Ensure that it stays within 15 bits (wrapping add)
             self.v &= 0x7FFF;
         }

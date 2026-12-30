@@ -2,6 +2,7 @@
  * Simulation of DMA circuitry
  */
 
+use crate::controller::ConnectedControllers;
 use crate::util::error::NESError;
 use crate::{cartridge::Cartridge, cpu::cpubus::CPUBus, ppu::PPU};
 
@@ -37,6 +38,7 @@ impl DMA {
         cpu_bus: &mut CPUBus,
         ppu: &mut PPU,
         cartridge: &mut Cartridge,
+        controllers: &mut ConnectedControllers,
     ) -> Result<(), NESError> {
         debug_assert!(
             self.enabled,
@@ -54,7 +56,9 @@ impl DMA {
         };
 
         match dma_process {
-            DMAProcess::OAMDMA(high_byte) => self.step_oamdma(cpu_bus, ppu, cartridge, high_byte),
+            DMAProcess::OAMDMA(high_byte) => {
+                self.step_oamdma(cpu_bus, ppu, cartridge, controllers, high_byte)
+            }
             DMAProcess::DMCDMA => Err(NESError::UnimplementedDMCDMA),
         }
     }
@@ -77,6 +81,7 @@ impl DMA {
         cpu_bus: &mut CPUBus,
         ppu: &mut PPU,
         cartridge: &mut Cartridge,
+        controllers: &mut ConnectedControllers,
         high_byte: u8,
     ) -> Result<(), NESError> {
         // Synchronization steps (wait until cycle count reaches 0)
@@ -90,9 +95,9 @@ impl DMA {
             // self.cycle_count is guaranteed to be between 0 and 511
             let low_byte = (self.cycle_count / 2) as u16;
             let address = u16::from(high_byte) << 8 | low_byte;
-            self.held_value = cpu_bus.read(ppu, cartridge, address)?;
+            self.held_value = cpu_bus.read(ppu, cartridge, controllers, address)?;
         } else {
-            cpu_bus.write(ppu, cartridge, 0x2004, self.held_value)?;
+            cpu_bus.write(ppu, cartridge, controllers, 0x2004, self.held_value)?;
         }
 
         self.cycle_count += 1;

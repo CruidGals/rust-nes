@@ -1,5 +1,5 @@
 //! Functionality for the standard controller in NES
-//! 
+//!
 
 use crate::controller::{Controller, ControllerInput, Standard};
 
@@ -7,7 +7,7 @@ use crate::controller::{Controller, ControllerInput, Standard};
 pub struct StandardController {
     shift_reg: u8,
     strobe: bool,
-    state: Standard
+    state: Standard,
 }
 
 impl StandardController {
@@ -36,7 +36,7 @@ impl Controller for StandardController {
             let captured_bit = self.shift_reg & 0x01;
 
             // Push a 1 from the left (because reads after the 8th are always 1)
-            self.shift_reg = (self.shift_reg >> 1 ) | 0x80;
+            self.shift_reg = (self.shift_reg >> 1) | 0x80;
 
             captured_bit
         }
@@ -44,7 +44,11 @@ impl Controller for StandardController {
 
     fn update_state(&mut self, state: ControllerInput) {
         let ControllerInput::Standard(new_state) = state else {
-            debug_assert!(false, "Expected ControllerInput::Standard enum, got {:?}", state);
+            debug_assert!(
+                false,
+                "Expected ControllerInput::Standard enum, got {:?}",
+                state
+            );
             return;
         };
 
@@ -73,7 +77,10 @@ mod tests {
     #[test]
     fn test_latched_buttons_shift_out_in_order() {
         let mut controller = StandardController::new();
-        press(&mut controller, Standard::A | Standard::START | Standard::LEFT);
+        press(
+            &mut controller,
+            Standard::A | Standard::START | Standard::LEFT,
+        );
         latch(&mut controller);
 
         // Neither new input nor another strobe low may disturb the latched snapshot.

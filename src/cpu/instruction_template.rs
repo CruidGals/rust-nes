@@ -4,6 +4,7 @@
 
 use super::CPU;
 use crate::cartridge::Cartridge;
+use crate::controller::ConnectedControllers;
 use crate::ppu::PPU;
 use crate::util::error::NESError;
 
@@ -24,24 +25,24 @@ use crate::util::error::NESError;
 ///
 pub(super) fn absolute_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| match cpu.cycle_step {
+    move |cpu, ppu, cartridge, controllers| match cpu.cycle_step {
         2 => {
-            cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
-            cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         4 => {
             cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-            let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             operation(cpu, value);
             cpu.finish_instruction()?;
             Ok(())
@@ -58,38 +59,38 @@ where
 ///
 pub(super) fn absolute_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -107,25 +108,25 @@ where
 ///
 pub(super) fn absolute_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| match cpu.cycle_step {
+    move |cpu, ppu, cartridge, controllers| match cpu.cycle_step {
         2 => {
-            cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
-            cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         4 => {
             cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
             let register = operation(cpu);
-            cpu.write(ppu, cartridge, cpu.target_addr, register)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, register)?;
             cpu.finish_instruction()?;
             Ok(())
         }
@@ -144,18 +145,18 @@ where
 ///
 pub(super) fn zero_page_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| match cpu.cycle_step {
+    move |cpu, ppu, cartridge, controllers| match cpu.cycle_step {
         2 => {
-            cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
-            let value = cpu.read(ppu, cartridge, u16::from(cpu.low_buffer))?;
+            let value = cpu.read(ppu, cartridge, controllers, u16::from(cpu.low_buffer))?;
             operation(cpu, value);
             cpu.finish_instruction()?;
             Ok(())
@@ -172,33 +173,33 @@ where
 ///
 pub(super) fn zero_page_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 cpu.target_addr = u16::from(cpu.low_buffer);
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -215,19 +216,25 @@ where
 ///
 pub(super) fn zero_page_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| match cpu.cycle_step {
+    move |cpu, ppu, cartridge, controllers| match cpu.cycle_step {
         2 => {
-            cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
             let register = operation(cpu);
-            cpu.write(ppu, cartridge, u16::from(cpu.low_buffer), register)?;
+            cpu.write(
+                ppu,
+                cartridge,
+                controllers,
+                u16::from(cpu.low_buffer),
+                register,
+            )?;
             cpu.finish_instruction()?;
             Ok(())
         }
@@ -245,27 +252,27 @@ where
 ///
 pub(super) fn zero_page_indexed_x_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.low_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.low_buffer))?;
 
                 cpu.target_addr = u16::from(cpu.low_buffer.wrapping_add(cpu.x));
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 operation(cpu, value);
                 cpu.finish_instruction()?;
                 Ok(())
@@ -283,40 +290,40 @@ where
 ///
 pub(super) fn zero_page_indexed_x_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.low_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.low_buffer))?;
 
                 cpu.target_addr = u16::from(cpu.low_buffer.wrapping_add(cpu.x));
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -333,20 +340,20 @@ where
 ///
 pub(super) fn zero_page_indexed_x_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.low_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.low_buffer))?;
 
                 cpu.target_addr = u16::from(cpu.low_buffer.wrapping_add(cpu.x));
                 cpu.step_cycle();
@@ -354,7 +361,7 @@ where
             }
             4 => {
                 let register = operation(cpu);
-                cpu.write(ppu, cartridge, cpu.target_addr, register)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, register)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -374,27 +381,27 @@ where
 ///
 pub(super) fn zero_page_indexed_y_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.low_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.low_buffer))?;
 
                 cpu.target_addr = u16::from(cpu.low_buffer.wrapping_add(cpu.y));
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 operation(cpu, value);
                 cpu.finish_instruction()?;
                 Ok(())
@@ -412,40 +419,40 @@ where
 ///
 pub(super) fn zero_page_indexed_y_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.low_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.low_buffer))?;
 
                 cpu.target_addr = u16::from(cpu.low_buffer.wrapping_add(cpu.y));
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -462,20 +469,20 @@ where
 ///
 pub(super) fn zero_page_indexed_y_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.low_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.low_buffer))?;
 
                 cpu.target_addr = u16::from(cpu.low_buffer.wrapping_add(cpu.y));
                 cpu.step_cycle();
@@ -483,7 +490,7 @@ where
             }
             4 => {
                 let register = operation(cpu);
-                cpu.write(ppu, cartridge, cpu.target_addr, register)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, register)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -503,27 +510,27 @@ where
 ///
 pub(super) fn absolute_indexed_x_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Get high buffer while incrementing lower by index
-                cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.x);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, overflow and re-read later
                 if cpu.page_boundary_cross {
@@ -538,7 +545,7 @@ where
             }
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 operation(cpu, value);
                 cpu.finish_instruction()?;
                 Ok(())
@@ -556,19 +563,19 @@ where
 ///
 pub(super) fn absolute_indexed_x_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.x);
                 cpu.step_cycle();
                 Ok(())
@@ -576,7 +583,7 @@ where
             4 => {
                 // Dummy read
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, fix high byte and read later
                 if cpu.page_boundary_cross {
@@ -588,20 +595,20 @@ where
             }
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             7 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -619,19 +626,19 @@ where
 ///
 pub(super) fn absolute_indexed_x_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.x);
                 cpu.step_cycle();
                 Ok(())
@@ -639,7 +646,7 @@ where
             4 => {
                 // Dummy read
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, fix high byte and read later
                 if cpu.page_boundary_cross {
@@ -652,7 +659,7 @@ where
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
                 let register = operation(cpu);
-                cpu.write(ppu, cartridge, cpu.target_addr, register)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, register)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -672,27 +679,27 @@ where
 ///
 pub(super) fn absolute_indexed_y_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Get high buffer while incrementing lower by index
-                cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.y);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, overflow and re-read later
                 if cpu.page_boundary_cross {
@@ -707,7 +714,7 @@ where
             }
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 operation(cpu, value);
                 cpu.finish_instruction()?;
                 Ok(())
@@ -725,19 +732,19 @@ where
 ///
 pub(super) fn absolute_indexed_y_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.y);
                 cpu.step_cycle();
                 Ok(())
@@ -745,7 +752,7 @@ where
             4 => {
                 // Dummy read
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, fix high byte and read later
                 if cpu.page_boundary_cross {
@@ -757,20 +764,20 @@ where
             }
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             7 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -788,19 +795,19 @@ where
 ///
 pub(super) fn absolute_indexed_y_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.y);
                 cpu.step_cycle();
                 Ok(())
@@ -808,7 +815,7 @@ where
             4 => {
                 // Dummy read
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, fix high byte and read later
                 if cpu.page_boundary_cross {
@@ -821,7 +828,7 @@ where
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
                 let register = operation(cpu);
-                cpu.write(ppu, cartridge, cpu.target_addr, register)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, register)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -841,40 +848,42 @@ where
 ///
 pub(super) fn indexed_indirect_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
                 // Read pointer into buffer
-                cpu.alu_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.alu_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
 
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(cpu.x);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.low_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.low_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(1);
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
-                cpu.high_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.high_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 operation(cpu, value);
                 cpu.finish_instruction()?;
                 Ok(())
@@ -892,53 +901,55 @@ where
 ///
 pub(super) fn indexed_indirect_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
                 // Read pointer into buffer
-                cpu.alu_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.alu_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
 
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(cpu.x);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.low_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.low_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(1);
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
-                cpu.high_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.high_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             7 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             8 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -955,41 +966,43 @@ where
 ///
 pub(super) fn indexed_indirect_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
                 // Read pointer into buffer
-                cpu.alu_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.alu_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
                 // Dummy Read
-                cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
 
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(cpu.x);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.low_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.low_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(1);
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
-                cpu.high_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.high_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.step_cycle();
                 Ok(())
             }
             6 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
                 let register = operation(cpu);
-                cpu.write(ppu, cartridge, cpu.target_addr, register)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, register)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -1009,33 +1022,35 @@ where
 ///
 pub(super) fn indirect_indexed_addr_r<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
                 // Read pointer into buffer
-                cpu.alu_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.alu_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.low_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.low_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(1);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.high_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.high_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.y);
                 cpu.step_cycle();
                 Ok(())
             }
             5 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, overflow and re-read later
                 if cpu.page_boundary_cross {
@@ -1050,7 +1065,7 @@ where
             }
             6 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                let value = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                let value = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 operation(cpu, value);
                 cpu.finish_instruction()?;
                 Ok(())
@@ -1068,26 +1083,28 @@ where
 ///
 pub(super) fn indirect_indexed_addr_rmw<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
                 // Read pointer into buffer
-                cpu.alu_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.alu_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.low_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.low_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(1);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.high_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.high_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.y);
                 cpu.step_cycle();
                 Ok(())
@@ -1095,7 +1112,7 @@ where
             5 => {
                 // Dummy read
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, fix high byte and read later
                 if cpu.page_boundary_cross {
@@ -1107,20 +1124,20 @@ where
             }
             6 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.alu_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.alu_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
                 cpu.step_cycle();
                 Ok(())
             }
             7 => {
                 // Peform the dummy write first
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
 
                 cpu.alu_buffer = operation(cpu, cpu.alu_buffer);
                 cpu.step_cycle();
                 Ok(())
             }
             8 => {
-                cpu.write(ppu, cartridge, cpu.target_addr, cpu.alu_buffer)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.alu_buffer)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -1137,26 +1154,28 @@ where
 ///
 pub(super) fn indirect_indexed_addr_w<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> u8,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
                 // Read pointer into buffer
-                cpu.alu_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.alu_buffer = cpu.fetch(ppu, cartridge, controllers)?;
                 cpu.step_cycle();
                 Ok(())
             }
             3 => {
-                cpu.low_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.low_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 cpu.alu_buffer = cpu.alu_buffer.wrapping_add(1);
                 cpu.step_cycle();
                 Ok(())
             }
             4 => {
-                cpu.high_buffer = cpu.read(ppu, cartridge, u16::from(cpu.alu_buffer))?;
+                cpu.high_buffer =
+                    cpu.read(ppu, cartridge, controllers, u16::from(cpu.alu_buffer))?;
                 (cpu.low_buffer, cpu.page_boundary_cross) = cpu.low_buffer.overflowing_add(cpu.y);
                 cpu.step_cycle();
                 Ok(())
@@ -1164,7 +1183,7 @@ where
             5 => {
                 // Dummy read
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-                cpu.read(ppu, cartridge, cpu.target_addr)?;
+                cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
                 // If page boundary cross, fix high byte and read later
                 if cpu.page_boundary_cross {
@@ -1177,7 +1196,7 @@ where
             6 => {
                 cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
                 let register = operation(cpu);
-                cpu.write(ppu, cartridge, cpu.target_addr, register)?;
+                cpu.write(ppu, cartridge, controllers, cpu.target_addr, register)?;
                 cpu.finish_instruction()?;
                 Ok(())
             }
@@ -1197,13 +1216,13 @@ where
 ///
 pub(super) fn immediate_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8),
 {
-    move |cpu, ppu, cartridge| match cpu.cycle_step {
+    move |cpu, ppu, cartridge, controllers| match cpu.cycle_step {
         2 => {
-            let value = cpu.fetch(ppu, cartridge)?;
+            let value = cpu.fetch(ppu, cartridge, controllers)?;
             operation(cpu, value);
             cpu.finish_instruction()?;
             Ok(())
@@ -1223,13 +1242,13 @@ where
 ///
 pub(super) fn accumulator_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU, u8) -> u8,
 {
-    move |cpu, ppu, cartridge| match cpu.cycle_step {
+    move |cpu, ppu, cartridge, controllers| match cpu.cycle_step {
         2 => {
-            cpu.read(ppu, cartridge, cpu.pc)?;
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             cpu.a = operation(cpu, cpu.a);
             cpu.finish_instruction()?;
             Ok(())
@@ -1243,14 +1262,14 @@ where
 
 pub(super) fn implied_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
-    F: Fn(&mut CPU, &mut PPU, &mut Cartridge),
+    F: Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers),
 {
-    move |cpu, ppu, cartridge| match cpu.cycle_step {
+    move |cpu, ppu, cartridge, controllers| match cpu.cycle_step {
         2 => {
-            cpu.read(ppu, cartridge, cpu.pc)?;
-            operation(cpu, ppu, cartridge);
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
+            operation(cpu, ppu, cartridge, controllers);
             cpu.finish_instruction()?;
             Ok(())
         }
@@ -1269,14 +1288,14 @@ where
 ///
 pub(super) fn relative_addr<F>(
     operation: F,
-) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge) -> Result<(), NESError>
+) -> impl Fn(&mut CPU, &mut PPU, &mut Cartridge, &mut ConnectedControllers) -> Result<(), NESError>
 where
     F: Fn(&mut CPU) -> bool,
 {
-    move |cpu, ppu, cartridge| {
+    move |cpu, ppu, cartridge, controllers| {
         match cpu.cycle_step {
             2 => {
-                cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+                cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
 
                 // Check if branched
                 if operation(cpu) {
@@ -1289,7 +1308,7 @@ where
             }
             3 => {
                 // Dummy read
-                cpu.read(ppu, cartridge, cpu.pc)?;
+                cpu.read(ppu, cartridge, controllers, cpu.pc)?;
 
                 let offset = cpu.low_buffer as i8 as u16;
                 let target_pc = cpu.pc.wrapping_add(offset);
@@ -1306,7 +1325,7 @@ where
             }
             4 => {
                 // Dummy read
-                cpu.read(ppu, cartridge, cpu.pc)?;
+                cpu.read(ppu, cartridge, controllers, cpu.pc)?;
 
                 cpu.pc = (cpu.pc & 0x00FF) | (u16::from(cpu.high_buffer) << 8);
                 cpu.finish_instruction()?;
@@ -1323,23 +1342,34 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cpu::{CPU, cpubus::CPUBus, test_cartridge, test_ppu};
+    use crate::cpu::{CPU, cpubus::CPUBus, test_cartridge, test_controllers, test_ppu};
     use std::cell::Cell;
 
     #[test]
     fn test_absolute_indexed_x_addr_r_no_page_cross() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Base $0100 + X = $05 → $0105, no page cross
         cpu.pc = 0x0000;
         cpu.x = 0x05;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0000, 0x00).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0001, 0x01).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0105, 0x42).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0000, 0x00)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0001, 0x01)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0105, 0x42)
+            .unwrap();
 
         let seen = Cell::new(None);
         let template = absolute_indexed_x_addr_r(|_, value| {
@@ -1347,16 +1377,16 @@ mod tests {
         });
 
         // Cycle 2: read low byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 3);
 
         // Cycle 3: read high byte and add X
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 4);
         assert!(!cpu.page_boundary_cross);
 
         // Cycle 4: final read, then finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
         assert_eq!(seen.get(), Some(0x42));
     }
@@ -1365,17 +1395,29 @@ mod tests {
     fn test_absolute_indexed_x_addr_r_page_cross() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Base $01FE + X = $05 → dummy $0103, real $0203
         cpu.pc = 0x0000;
         cpu.x = 0x05;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0000, 0xFE).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0001, 0x01).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0103, 0x11).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0203, 0x22).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0000, 0xFE)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0001, 0x01)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0103, 0x11)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0203, 0x22)
+            .unwrap();
 
         let seen = Cell::new(None);
         let template = absolute_indexed_x_addr_r(|_, value| {
@@ -1383,23 +1425,23 @@ mod tests {
         });
 
         // Cycle 2: read low byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 3);
 
         // Cycle 3: read high byte and add X (overflows)
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 4);
         assert!(cpu.page_boundary_cross);
 
         // Cycle 4: uncorrected dummy read, then fix high byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 5);
         assert_eq!(cpu.target_addr, 0x0103);
         assert_eq!(cpu.high_buffer, 0x02);
         assert_eq!(seen.get(), None);
 
         // Cycle 5: corrected final read, then finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
         assert_eq!(seen.get(), Some(0x22));
     }
@@ -1408,130 +1450,201 @@ mod tests {
     fn test_absolute_indexed_x_addr_w_no_page_cross() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Base $0100 + X = $05 → still 5 cycles, dummy read on cycle 4
         cpu.pc = 0x0000;
         cpu.x = 0x05;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0000, 0x00).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0001, 0x01).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0000, 0x00)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0001, 0x01)
+            .unwrap();
 
         let template = absolute_indexed_x_addr_w(|_| 0xAA);
 
         // Cycle 2: read low byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 3);
 
         // Cycle 3: read high byte and add X
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 4);
         assert!(!cpu.page_boundary_cross);
 
         // Cycle 4: dummy read, no early finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 5);
         assert_eq!(cpu.target_addr, 0x0105);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0105).unwrap(), 0x00);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0105)
+                .unwrap(),
+            0x00
+        );
 
         // Cycle 5: real write, then finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0105).unwrap(), 0xAA);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0105)
+                .unwrap(),
+            0xAA
+        );
     }
 
     #[test]
     fn test_absolute_indexed_x_addr_w_page_cross() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Base $01FE + X = $05 → dummy $0103, write $0203
         cpu.pc = 0x0000;
         cpu.x = 0x05;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0000, 0xFE).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0001, 0x01).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0000, 0xFE)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0001, 0x01)
+            .unwrap();
 
         let template = absolute_indexed_x_addr_w(|_| 0xAA);
 
         // Cycle 2: read low byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 3);
 
         // Cycle 3: read high byte and add X (overflows)
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 4);
         assert!(cpu.page_boundary_cross);
 
         // Cycle 4: uncorrected dummy read, then fix high byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 5);
         assert_eq!(cpu.target_addr, 0x0103);
         assert_eq!(cpu.high_buffer, 0x02);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0103).unwrap(), 0x00);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0203).unwrap(), 0x00);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0103)
+                .unwrap(),
+            0x00
+        );
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0203)
+                .unwrap(),
+            0x00
+        );
 
         // Cycle 5: write to the corrected address, then finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0103).unwrap(), 0x00);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0203).unwrap(), 0xAA);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0103)
+                .unwrap(),
+            0x00
+        );
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0203)
+                .unwrap(),
+            0xAA
+        );
     }
 
     #[test]
     fn test_zero_page_addr_rmw_dummy_write() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.pc = 0x0000;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0000, 0x20).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0020, 0x10).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0000, 0x20)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0020, 0x10)
+            .unwrap();
 
         let template = zero_page_addr_rmw(|_, value| value.wrapping_add(1));
 
         // Cycle 2: read zero-page address
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 3);
 
         // Cycle 3: read operand into alu_buffer
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 4);
         assert_eq!(cpu.target_addr, 0x0020);
         assert_eq!(cpu.alu_buffer, 0x10);
 
         // Cycle 4: dummy write of the unmodified buffer, then mutate
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 5);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0020).unwrap(), 0x10);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0020)
+                .unwrap(),
+            0x10
+        );
         assert_eq!(cpu.alu_buffer, 0x11);
 
         // Cycle 5: write the mutated result, then finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x0020).unwrap(), 0x11);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x0020)
+                .unwrap(),
+            0x11
+        );
     }
 
     #[test]
     fn test_relative_addr_not_taken() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.pc = 0x0100;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0100, 0x05).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0100, 0x05)
+            .unwrap();
 
         let template = relative_addr(|_| false);
 
         // Cycle 2: read offset, branch not taken, finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
         assert_eq!(cpu.pc, 0x0101);
     }
@@ -1540,22 +1653,31 @@ mod tests {
     fn test_relative_addr_taken_same_page() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.pc = 0x0100;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0100, 0x05).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0100, 0x05)
+            .unwrap();
 
         let template = relative_addr(|_| true);
 
         // Cycle 2: read offset, branch taken
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 3);
         assert_eq!(cpu.pc, 0x0101);
 
         // Cycle 3: apply offset on the same page, then finish
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
         assert_eq!(cpu.pc, 0x0106);
     }
@@ -1564,30 +1686,39 @@ mod tests {
     fn test_relative_addr_taken_page_cross() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Offset at $01FE; after the increment, PC is $01FF + $05 → $0204
         cpu.pc = 0x01FE;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x01FE, 0x05).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x01FE, 0x05)
+            .unwrap();
 
         let template = relative_addr(|_| true);
 
         // Cycle 2: read offset, branch taken
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 3);
         assert_eq!(cpu.pc, 0x01FF);
 
         // Cycle 3: dummy read, fix only the low byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 4);
         assert!(cpu.page_boundary_cross);
         assert_eq!(cpu.pc, 0x0104);
         assert_eq!(cpu.high_buffer, 0x02);
 
         // Cycle 4: dummy read, then write the corrected high byte
-        template(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        template(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
         assert_eq!(cpu.cycle_step, 1);
         assert_eq!(cpu.pc, 0x0204);
     }

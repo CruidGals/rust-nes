@@ -1,5 +1,5 @@
-pub mod standard;
 pub mod disconnected;
+pub mod standard;
 
 use bitflags::bitflags;
 
@@ -23,12 +23,10 @@ bitflags! {
 pub enum ControllerInput {
     None, // Purpose is to mimic controller not plugged in
     Standard(Standard),
-
     // Add more options for the other controllers
 }
 
 pub trait Controller {
-
     /// Loads a snapshot of the controller state into its shift registers.
     /// This functionality differs for each controller, but loosely defines
     /// saving the controller state to be iterated on reads to $4016/4017
@@ -36,17 +34,17 @@ pub trait Controller {
 
     /// Polls the shift register to get the output. Generally the output
     /// should populate the one or more of these data lines:
-    /// 
+    ///
     /// 7  bit  0
     /// ---- ----
     /// xxxD DDDD
     /// |||+-++++- Input data lines D4 D3 D2 D1 D0
     /// +++------- Open bus
-    /// 
+    ///
     /// For purposes of this emulator, the 5 data bytes should be sent to the
     /// CPU, mimicking filling that part of the register rather than enabling
     /// each data line respectively.
-    /// 
+    ///
     /// Also given the internal strobe value, either a static button value
     /// should be retrieved or the actual shift register values.
     fn poll(&mut self) -> u8;
@@ -57,6 +55,15 @@ pub trait Controller {
 }
 
 pub struct ConnectedControllers {
-    controller_one: Box<dyn Controller>,
-    controller_two: Box<dyn Controller>,
+    pub controller_one: Box<dyn Controller>,
+    pub controller_two: Box<dyn Controller>,
+}
+
+impl ConnectedControllers {
+    pub fn new(controller_one: Box<dyn Controller>, controller_two: Box<dyn Controller>) -> Self {
+        Self {
+            controller_one,
+            controller_two,
+        }
+    }
 }

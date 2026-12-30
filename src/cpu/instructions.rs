@@ -1,4 +1,5 @@
 use crate::cartridge::Cartridge;
+use crate::controller::ConnectedControllers;
 use crate::cpu::InterruptSequence;
 use crate::ppu::PPU;
 
@@ -82,12 +83,22 @@ pub fn inc_op(cpu: &mut CPU, value: u8) -> u8 {
     result
 }
 
-pub fn inx_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn inx_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.x = cpu.x.wrapping_add(1);
     cpu.set_zn_flags(cpu.x);
 }
 
-pub fn iny_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn iny_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.y = cpu.y.wrapping_add(1);
     cpu.set_zn_flags(cpu.y);
 }
@@ -98,12 +109,22 @@ pub fn dec_op(cpu: &mut CPU, value: u8) -> u8 {
     result
 }
 
-pub fn dex_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn dex_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.x = cpu.x.wrapping_sub(1);
     cpu.set_zn_flags(cpu.x);
 }
 
-pub fn dey_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn dey_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.y = cpu.y.wrapping_sub(1);
     cpu.set_zn_flags(cpu.y);
 }
@@ -238,62 +259,127 @@ pub fn ror_op(cpu: &mut CPU, value: u8) -> u8 {
 // ------------------------------------------------------------------
 // TRANSFER INSTRUCTIONS
 
-pub fn tax_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn tax_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.x = cpu.a;
     cpu.set_zn_flags(cpu.x);
 }
 
-pub fn tay_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn tay_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.y = cpu.a;
     cpu.set_zn_flags(cpu.y);
 }
 
-pub fn txa_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn txa_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.a = cpu.x;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn tya_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn tya_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.a = cpu.y;
     cpu.set_zn_flags(cpu.a);
 }
 
-pub fn tsx_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn tsx_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.x = cpu.sp;
     cpu.set_zn_flags(cpu.x);
 }
-pub fn txs_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn txs_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.sp = cpu.x;
 }
 
 // ------------------------------------------------------------------
 // FLAG INSTRUCTIONS
 
-pub fn clc_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn clc_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.p.remove(StatusRegister::CARRY);
 }
 
-pub fn sec_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn sec_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.p.set(StatusRegister::CARRY, true);
 }
 
-pub fn cli_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn cli_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.p.remove(StatusRegister::INTERRUPT);
 }
 
-pub fn sei_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn sei_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.p.set(StatusRegister::INTERRUPT, true);
 }
 
-pub fn cld_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn cld_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.p.remove(StatusRegister::DECIMAL);
 }
 
-pub fn sed_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn sed_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.p.set(StatusRegister::DECIMAL, true);
 }
 
-pub fn clv_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
+pub fn clv_op(
+    cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
     cpu.p.remove(StatusRegister::OVERFLOW);
 }
 
@@ -303,16 +389,21 @@ pub fn clv_op(cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {
 // These instructions don't have a template to go off of,
 // so these are the raw implementations
 
-pub fn pha_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn pha_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
-            cpu.read(ppu, cartridge, cpu.pc)?;
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            cpu.write(ppu, cartridge, cpu.target_addr, cpu.a)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, cpu.a)?;
             cpu.decrement_sp();
             cpu.finish_instruction()?;
             Ok(())
@@ -324,17 +415,22 @@ pub fn pha_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
     }
 }
 
-pub fn php_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn php_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
-            cpu.read(ppu, cartridge, cpu.pc)?;
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
             let status = cpu.p.bits() | 0b00110000; // Set break and unused flag
-            cpu.write(ppu, cartridge, cpu.target_addr, status)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, status)?;
             cpu.decrement_sp();
             cpu.finish_instruction()?;
             Ok(())
@@ -346,10 +442,15 @@ pub fn php_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
     }
 }
 
-pub fn pla_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn pla_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
-            cpu.read(ppu, cartridge, cpu.pc)?;
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             cpu.step_cycle();
             Ok(())
         }
@@ -360,7 +461,7 @@ pub fn pla_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         4 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            cpu.a = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            cpu.a = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             cpu.set_zn_flags(cpu.a);
             cpu.finish_instruction()?;
             Ok(())
@@ -372,10 +473,15 @@ pub fn pla_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
     }
 }
 
-pub fn plp_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn plp_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
-            cpu.read(ppu, cartridge, cpu.pc)?;
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             cpu.step_cycle();
             Ok(())
         }
@@ -386,7 +492,7 @@ pub fn plp_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         4 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            let mut status = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            let mut status = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
             // Clear break bit and set unused flag
             status &= 0b11101111;
@@ -413,15 +519,16 @@ pub fn jmp_op_absolute(
     cpu: &mut CPU,
     ppu: &mut PPU,
     cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
 ) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
-            cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
-            cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.pc = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
             cpu.finish_instruction()?;
             Ok(())
@@ -437,28 +544,29 @@ pub fn jmp_op_indirect(
     cpu: &mut CPU,
     ppu: &mut PPU,
     cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
 ) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
-            cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         3 => {
-            cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
         4 => {
             cpu.target_addr = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
-            cpu.low_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            cpu.low_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             cpu.step_cycle();
             Ok(())
         }
         5 => {
             let low_ptr = cpu.target_addr as u8;
             cpu.target_addr = (cpu.target_addr & 0xFF00) | (u16::from(low_ptr.wrapping_add(1)));
-            cpu.high_buffer = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            cpu.high_buffer = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
             // Copy into PC
             cpu.pc = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
@@ -472,10 +580,15 @@ pub fn jmp_op_indirect(
     }
 }
 
-pub fn jsr_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn jsr_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
-            cpu.low_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.low_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.step_cycle();
             Ok(())
         }
@@ -483,13 +596,13 @@ pub fn jsr_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
 
             // Dummy read
-            cpu.read(ppu, cartridge, cpu.target_addr)?;
+            cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             cpu.step_cycle();
             Ok(())
         }
         4 => {
             let high_byte = (cpu.pc >> 8) as u8;
-            cpu.write(ppu, cartridge, cpu.target_addr, high_byte)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, high_byte)?;
             cpu.decrement_sp();
             cpu.step_cycle();
             Ok(())
@@ -497,13 +610,13 @@ pub fn jsr_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         5 => {
             let low_byte = cpu.pc as u8;
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            cpu.write(ppu, cartridge, cpu.target_addr, low_byte)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, low_byte)?;
             cpu.decrement_sp();
             cpu.step_cycle();
             Ok(())
         }
         6 => {
-            cpu.high_buffer = cpu.fetch(ppu, cartridge)?;
+            cpu.high_buffer = cpu.fetch(ppu, cartridge, controllers)?;
             cpu.pc = (u16::from(cpu.high_buffer) << 8) | u16::from(cpu.low_buffer);
             cpu.finish_instruction()?;
             Ok(())
@@ -515,11 +628,16 @@ pub fn jsr_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
     }
 }
 
-pub fn rts_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn rts_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             // Dummy read
-            cpu.read(ppu, cartridge, cpu.pc)?;
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             cpu.step_cycle();
             Ok(())
         }
@@ -530,7 +648,7 @@ pub fn rts_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         4 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            let low_byte = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            let low_byte = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             cpu.pc = (cpu.pc & 0xFF00) | u16::from(low_byte);
             cpu.increment_sp();
             cpu.step_cycle();
@@ -538,7 +656,7 @@ pub fn rts_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         5 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            let high_byte = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            let high_byte = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             cpu.pc = (cpu.pc & 0xFF) | (u16::from(high_byte) << 8);
             cpu.step_cycle();
             Ok(())
@@ -555,11 +673,16 @@ pub fn rts_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
     }
 }
 
-pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result<(), NESError> {
+pub fn rti_op(
+    cpu: &mut CPU,
+    ppu: &mut PPU,
+    cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
+) -> Result<(), NESError> {
     match cpu.cycle_step {
         2 => {
             // Dummy read
-            cpu.read(ppu, cartridge, cpu.pc)?;
+            cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             cpu.step_cycle();
             Ok(())
         }
@@ -570,7 +693,7 @@ pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         4 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            let mut status = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            let mut status = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
 
             // Clear break bit and set unused flag
             status &= 0b11101111;
@@ -583,7 +706,7 @@ pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         5 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            let low_byte = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            let low_byte = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             cpu.pc = (cpu.pc & 0xFF00) | u16::from(low_byte);
             cpu.increment_sp();
             cpu.step_cycle();
@@ -591,7 +714,7 @@ pub fn rti_op(cpu: &mut CPU, ppu: &mut PPU, cartridge: &mut Cartridge) -> Result
         }
         6 => {
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            let high_byte = cpu.read(ppu, cartridge, cpu.target_addr)?;
+            let high_byte = cpu.read(ppu, cartridge, controllers, cpu.target_addr)?;
             cpu.pc = (cpu.pc & 0xFF) | (u16::from(high_byte) << 8);
             cpu.finish_instruction()?;
             Ok(())
@@ -607,6 +730,7 @@ pub fn interrupt_op(
     cpu: &mut CPU,
     ppu: &mut PPU,
     cartridge: &mut Cartridge,
+    controllers: &mut ConnectedControllers,
 ) -> Result<(), NESError> {
     // The fetch sets this before the first cycle, so it is always present here
     // Read it every cycle because an NMI can change the vector mid-sequence
@@ -619,7 +743,7 @@ pub fn interrupt_op(
     match cpu.cycle_step {
         2 => {
             // Split up the read (taken from fetch function)
-            let byte = cpu.read(ppu, cartridge, cpu.pc)?;
+            let byte = cpu.read(ppu, cartridge, controllers, cpu.pc)?;
             if let Some(logger) = &mut cpu.logger {
                 logger.add_opcode(byte);
             }
@@ -636,7 +760,7 @@ pub fn interrupt_op(
         3 => {
             let high_byte = (cpu.pc >> 8) as u8;
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            cpu.write(ppu, cartridge, cpu.target_addr, high_byte)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, high_byte)?;
             cpu.decrement_sp();
             cpu.step_cycle();
             Ok(())
@@ -644,7 +768,7 @@ pub fn interrupt_op(
         4 => {
             let low_byte = cpu.pc as u8;
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            cpu.write(ppu, cartridge, cpu.target_addr, low_byte)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, low_byte)?;
             cpu.decrement_sp();
             cpu.step_cycle();
             Ok(())
@@ -657,20 +781,20 @@ pub fn interrupt_op(
             };
 
             cpu.target_addr = 0x0100 | u16::from(cpu.sp);
-            cpu.write(ppu, cartridge, cpu.target_addr, status)?;
+            cpu.write(ppu, cartridge, controllers, cpu.target_addr, status)?;
             cpu.decrement_sp();
             cpu.step_cycle();
             Ok(())
         }
         6 => {
             cpu.p.set(StatusRegister::INTERRUPT, true);
-            cpu.low_buffer = cpu.read(ppu, cartridge, sequence.vector)?;
+            cpu.low_buffer = cpu.read(ppu, cartridge, controllers, sequence.vector)?;
             cpu.pc = (cpu.pc & 0xFF00) | u16::from(cpu.low_buffer);
             cpu.step_cycle();
             Ok(())
         }
         7 => {
-            cpu.high_buffer = cpu.read(ppu, cartridge, sequence.vector + 1)?;
+            cpu.high_buffer = cpu.read(ppu, cartridge, controllers, sequence.vector + 1)?;
             cpu.pc = (cpu.pc & 0xFF) | u16::from(cpu.high_buffer) << 8;
 
             // The first instruction of the handler always runs. Drop any
@@ -691,7 +815,13 @@ pub fn interrupt_op(
 // EXTRA INSTRUCTIONS
 
 // No-op instruction has no functionality
-pub fn nop_op(_cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {}
+pub fn nop_op(
+    _cpu: &mut CPU,
+    _ppu: &mut PPU,
+    _cartridge: &mut Cartridge,
+    _controllers: &mut ConnectedControllers,
+) {
+}
 
 // ------------------------------------------------------------------
 // INSTRUCTIONS TEST
@@ -699,13 +829,22 @@ pub fn nop_op(_cpu: &mut CPU, _ppu: &mut PPU, _cartridge: &mut Cartridge) {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cpu::{CPU, cpubus::CPUBus, test_cartridge, test_cartridge_with_prg, test_ppu};
+    use crate::cpu::{
+        CPU, cpubus::CPUBus, test_cartridge, test_cartridge_with_prg, test_controllers, test_ppu,
+    };
 
     #[test]
     fn test_adc_op_overflow() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.a = 0x50;
         adc_op(&mut cpu, 0x50);
@@ -724,7 +863,14 @@ mod tests {
     fn test_adc_op_unsigned_carry() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.a = 0xFF;
         adc_op(&mut cpu, 0x01);
@@ -743,7 +889,14 @@ mod tests {
     fn test_adc_op_existing_carry() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.a = 0xFD;
         cpu.p.set(StatusRegister::CARRY, true);
@@ -763,7 +916,14 @@ mod tests {
     fn test_sbc_op_borrow() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // C = 1 means no incoming borrow
         cpu.a = 0x50;
@@ -784,7 +944,14 @@ mod tests {
     fn test_bit_op_nv_from_operand() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // A & value == 0, but bits 7 and 6 of the operand are set
         cpu.a = 0x00;
@@ -803,7 +970,14 @@ mod tests {
     fn test_bit_op_zero_from_and() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Same operand bits 7/6, but A & value != 0
         cpu.a = 0xC0;
@@ -822,7 +996,14 @@ mod tests {
     fn test_cmp_op_register_greater() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.a = 0x50;
         cmp_op(&mut cpu, 0x20);
@@ -840,7 +1021,14 @@ mod tests {
     fn test_cmp_op_register_equal() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.a = 0x50;
         cmp_op(&mut cpu, 0x50);
@@ -858,7 +1046,14 @@ mod tests {
     fn test_cmp_op_register_less() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.a = 0x20;
         cmp_op(&mut cpu, 0x50);
@@ -876,7 +1071,14 @@ mod tests {
     fn test_rol_op_carry_through() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Bit 7 shifts into C; previous C shifts into bit 0
         cpu.p.set(StatusRegister::CARRY, true);
@@ -895,7 +1097,14 @@ mod tests {
     fn test_ror_op_carry_through() {
         let cartridge = test_cartridge();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Bit 0 shifts into C; previous C shifts into bit 7
         cpu.p.set(StatusRegister::CARRY, true);
@@ -914,22 +1123,35 @@ mod tests {
     fn test_jmp_op_indirect_page_wrap() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // JMP ($02FF): low byte at $02FF, high byte wraps to $0200
         cpu.pc = 0x0000;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0000, 0xFF).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0001, 0x02).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x02FF, 0x34).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0200, 0x12).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0300, 0xAB).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0000, 0xFF)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0001, 0x02)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x02FF, 0x34)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0200, 0x12)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0300, 0xAB)
+            .unwrap();
 
-        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        jmp_op_indirect(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
 
         // PC must come from $0200, not $0300
         assert_eq!(cpu.pc, 0x1234);
@@ -940,25 +1162,43 @@ mod tests {
     fn test_jsr_op_pushes_third_byte() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // JSR $1234 at $01FF: operands at $0200/$0201; third byte is $0201
         cpu.pc = 0x0200;
         cpu.sp = 0xFD;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x0200, 0x34).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x0201, 0x12).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0200, 0x34)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x0201, 0x12)
+            .unwrap();
 
-        jsr_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        jsr_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        jsr_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        jsr_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        jsr_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        jsr_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        jsr_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        jsr_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        jsr_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        jsr_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
 
         // Pushed PC - 1 (address of the third byte), SP decremented twice
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x01FD).unwrap(), 0x02);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x01FC).unwrap(), 0x01);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x01FD)
+                .unwrap(),
+            0x02
+        );
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x01FC)
+                .unwrap(),
+            0x01
+        );
         assert_eq!(cpu.sp, 0xFB);
         assert_eq!(cpu.pc, 0x1234);
         assert_eq!(cpu.cycle_step, 1);
@@ -968,21 +1208,31 @@ mod tests {
     fn test_rts_op_pulls_and_increments_pc() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Stack holds the JSR-style return address $0201
         cpu.pc = 0x0000;
         cpu.sp = 0xFB;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x01FC, 0x01).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0x01FD, 0x02).unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x01FC, 0x01)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0x01FD, 0x02)
+            .unwrap();
 
-        rts_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        rts_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        rts_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        rts_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        rts_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        rts_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        rts_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        rts_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        rts_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        rts_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
 
         // Reconstructs $0201, then adds +1; SP incremented twice
         assert_eq!(cpu.pc, 0x0202);
@@ -994,18 +1244,28 @@ mod tests {
     fn test_php_op_sets_break_and_unused() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         cpu.pc = 0x0000;
         cpu.sp = 0xFD;
         cpu.cycle_step = 2;
         cpu.p.set(StatusRegister::CARRY, true);
 
-        php_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        php_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        php_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        php_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
 
-        let pushed = cpu.read(&mut ppu, &mut cartridge, 0x01FD).unwrap();
+        let pushed = cpu
+            .read(&mut ppu, &mut cartridge, &mut controllers, 0x01FD)
+            .unwrap();
 
         // Bit 4 (B) and bit 5 (unused) are forced set; other flags are preserved
         assert_eq!(pushed & 0b00110000, 0b00110000);
@@ -1018,19 +1278,33 @@ mod tests {
     fn test_plp_op_clears_break_sets_unused() {
         let mut cartridge = test_cartridge();
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // Stack byte has B set and unused clear
         cpu.pc = 0x0000;
         cpu.sp = 0xFC;
         cpu.cycle_step = 2;
-        cpu.write(&mut ppu, &mut cartridge, 0x01FD, 0b11011111)
-            .unwrap();
+        cpu.write(
+            &mut ppu,
+            &mut cartridge,
+            &mut controllers,
+            0x01FD,
+            0b11011111,
+        )
+        .unwrap();
 
-        plp_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        plp_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        plp_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        plp_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        plp_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        plp_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
 
         // B is cleared, unused is forced set, remaining flags come from the stack
         assert!(!cpu.p.contains(StatusRegister::BREAK));
@@ -1051,8 +1325,16 @@ mod tests {
         prg_rom[0x3FFF] = 0x03;
         let mut cartridge = test_cartridge_with_prg(&prg_rom);
         let mut ppu = test_ppu();
+        let mut controllers = test_controllers();
         let bus = CPUBus::new();
-        let mut cpu = CPU::new(bus, false, &mut test_ppu(), &mut test_cartridge()).unwrap();
+        let mut cpu = CPU::new(
+            bus,
+            false,
+            &mut test_ppu(),
+            &mut test_cartridge(),
+            &mut test_controllers(),
+        )
+        .unwrap();
 
         // BRK at $0200: after the opcode fetch, PC is $0201 and BRK pushes PC + 2
         cpu.pc = 0x0201;
@@ -1062,29 +1344,59 @@ mod tests {
         cpu.p.set(StatusRegister::CARRY, true);
 
         // Vector is in ROM. Writing $FFFE must not be what supplies $0300.
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0xFFFE).unwrap(), 0x00);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0xFFFF).unwrap(), 0x03);
-        cpu.write(&mut ppu, &mut cartridge, 0xFFFE, 0xFF).unwrap();
-        cpu.write(&mut ppu, &mut cartridge, 0xFFFF, 0xFF).unwrap();
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0xFFFE).unwrap(), 0x00);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0xFFFF).unwrap(), 0x03);
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0xFFFE)
+                .unwrap(),
+            0x00
+        );
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0xFFFF)
+                .unwrap(),
+            0x03
+        );
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0xFFFE, 0xFF)
+            .unwrap();
+        cpu.write(&mut ppu, &mut cartridge, &mut controllers, 0xFFFF, 0xFF)
+            .unwrap();
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0xFFFE)
+                .unwrap(),
+            0x00
+        );
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0xFFFF)
+                .unwrap(),
+            0x03
+        );
 
-        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
-        interrupt_op(&mut cpu, &mut ppu, &mut cartridge).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
+        interrupt_op(&mut cpu, &mut ppu, &mut cartridge, &mut controllers).unwrap();
 
         // Pushed PC + 2 ($0202), then P with B and unused set
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x01FD).unwrap(), 0x02);
-        assert_eq!(cpu.read(&mut ppu, &mut cartridge, 0x01FC).unwrap(), 0x02);
         assert_eq!(
-            cpu.read(&mut ppu, &mut cartridge, 0x01FB).unwrap() & 0b00110000,
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x01FD)
+                .unwrap(),
+            0x02
+        );
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x01FC)
+                .unwrap(),
+            0x02
+        );
+        assert_eq!(
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x01FB)
+                .unwrap()
+                & 0b00110000,
             0b00110000
         );
         assert_eq!(
-            cpu.read(&mut ppu, &mut cartridge, 0x01FB).unwrap() & 0b00000001,
+            cpu.read(&mut ppu, &mut cartridge, &mut controllers, 0x01FB)
+                .unwrap()
+                & 0b00000001,
             0b00000001
         );
 
