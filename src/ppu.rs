@@ -114,7 +114,9 @@ impl PPU {
             /* PPU Register flags */
             ppuctrl: PPUCTRL::empty(),
             ppumask: PPUMASK::empty(),
-            ppustatus: PPUSTATUS::VBLANK | PPUSTATUS::SPRITE_OVERFLOW,
+
+            // VBlank is random at startup, so omitted here. Fixes Donkey Kong.
+            ppustatus: PPUSTATUS::SPRITE_OVERFLOW,
             oamaddr: 0,
             read_buffer: 0,
             warmup: true,
