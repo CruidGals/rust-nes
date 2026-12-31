@@ -1,16 +1,20 @@
 //! Functionality for displaying the NES screen
 
-use std::time::{Duration, Instant};
+use std::{error::Error, path::PathBuf, time::{Duration, Instant}};
 
 use eframe::{
-    CreationContext, Frame,
-    egui::{
-        self, CentralPanel, Color32, ColorImage, Context, Image, TextureHandle, TextureOptions, Ui,
-        ViewportBuilder,
+    CreationContext, Frame, egui::{
+        self, CentralPanel, Color32, ColorImage, Context, Image, MenuBar, Panel, TextureHandle, TextureOptions, Ui, ViewportBuilder,
     },
 };
 
-use crate::{NES, power_up, util::{error::NESError, framebuffer::Framebuffer, palette::{Palette, load_palette_from_file}}};
+use crate::{
+    NES, power_up, screen::MenuAction::{EjectROM, LoadROM}, util::{
+        error::NESError,
+        framebuffer::Framebuffer,
+        palette::{Palette, load_palette_from_file},
+    },
+};
 
 const FRAME_RATE: f64 = 60.0;
 
@@ -27,6 +31,11 @@ pub fn run_gui() -> eframe::Result<()> {
     )
 }
 
+enum MenuAction {
+    LoadROM,
+    EjectROM,
+}
+
 pub struct NESApp {
     // Game related
     nes: Option<NES>,
@@ -38,6 +47,7 @@ pub struct NESApp {
     frame: usize,
     last_tick: Instant,
     tick_interval: Duration,
+    menu_action: Option<MenuAction>,
 }
 
 impl NESApp {
@@ -53,23 +63,21 @@ impl NESApp {
         let palette = load_palette_from_file("palettes/2C02G_wiki.pal")
             .unwrap_or_else(|_e| panic!("Default palette file is not present in emulator."));
 
-        // TEMPORARY
-        let rom = std::fs::read("roms/Donkey Kong (U) (PRG1) [!p].nes").unwrap();
-        let nes = power_up(&rom).unwrap();
-
         Self {
-            nes: Some(nes),
+            nes: None,
             palette,
             image,
             texture,
             frame: 0,
             last_tick: Instant::now(),
             tick_interval: Duration::from_secs_f64(1.0 / FRAME_RATE),
+            menu_action: None,
         }
     }
 
-    pub fn load_game(&mut self, rom: &[u8]) -> Result<(), NESError> {
-        self.nes = Some(power_up(rom)?);
+    pub fn load_game(&mut self, filepath: PathBuf) -> Result<(), NESError> {
+        let rom = std::fs::read(filepath).unwrap();
+        self.nes = Some(power_up(&rom)?);
         self.frame = 0;
         self.last_tick = Instant::now();
 
@@ -98,11 +106,40 @@ impl NESApp {
     ///
     pub fn update_screen(&mut self) {
         if let Some(nes) = self.nes.as_ref() {
-            self.image.pixels.copy_from_slice(&nes.ppu.framebuffer.pixels);
+            self.image
+                .pixels
+                .copy_from_slice(&nes.ppu.framebuffer.pixels);
 
             self.texture
                 .set(self.image.clone(), TextureOptions::NEAREST);
         }
+    }
+}
+
+impl NESApp {
+    fn load_rom(&mut self) -> Result<(), Box<dyn Error + Send + Sync>> {
+        let file = rfd::FileDialog::new()
+            .add_filter("NES ROMs", &["nes"])
+            .add_filter("All Files", &["*"])
+            .set_directory("/")
+            .pick_file();
+
+        if let Some(file) = file {
+            self.load_game(file)?;
+        }
+
+        Ok(())
+    }
+
+    fn eject_rom(&mut self) -> Result<(), NESError> {
+        self.nes = None;
+
+        // Clear screen
+        self.image.pixels.fill(Color32::BLACK);
+        self.texture
+            .set(self.image.clone(), TextureOptions::NEAREST);
+        
+        Ok(())
     }
 }
 
@@ -115,11 +152,30 @@ impl eframe::App for NESApp {
         if now.duration_since(self.last_tick) >= self.tick_interval {
             self.last_tick = (self.last_tick + self.tick_interval).max(now - self.tick_interval);
 
+            // Perform the menu action synchrounously
+            if let Some(menu_action) = self.menu_action.take() {
+                match menu_action {
+                    MenuAction::LoadROM => {
+                        self.load_rom().unwrap_or_else(|err| {
+                            // TODO: Give an on GUI error message or smth
+                            eprintln!("Error loading rom: {:?}", err);
+                        });
+                    },
+
+                    MenuAction::EjectROM => {
+                        self.eject_rom().unwrap_or_else(|err| {
+                            // TODO: Give an on GUI error message or smth
+                            eprintln!("Error ejecting rom: {:?}", err);
+                        });
+                    },
+                }
+            }
+
             // Return early if no rom loaded
             if self.nes.is_none() {
                 return;
             }
-            
+
             self.frame += 1;
 
             // Advance a frame's worth of computation
@@ -128,7 +184,7 @@ impl eframe::App for NESApp {
                 Err(e) => {
                     eprintln!("Emulation error: {e}");
                     self.nes = None;
-                },
+                }
             }
         }
     }
@@ -137,6 +193,24 @@ impl eframe::App for NESApp {
         let panel_frame = egui::Frame::central_panel(ui.style())
             .inner_margin(0.0)
             .fill(Color32::BLACK);
+
+        Panel::top("top_nav").show(ui, |ui| {
+            MenuBar::new().ui(ui, |ui| {
+                ui.menu_button("File", |ui| {
+                    if ui.button("Load ROM").clicked() {
+                        self.menu_action = Some(LoadROM);
+                    }
+
+                    if ui.button("Eject ROM").clicked() {
+                        self.menu_action = Some(EjectROM);
+                    }
+
+                    if ui.button("Quit").clicked() {
+                        ui.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                })
+            });
+        });
 
         CentralPanel::default().frame(panel_frame).show(ui, |ui| {
             ui.centered_and_justified(|ui| {

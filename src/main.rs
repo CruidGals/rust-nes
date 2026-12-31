@@ -2,7 +2,7 @@ use std::error::Error;
 
 use crate::util::error::NESError;
 
-use crate::util::palette::{self, Palette, load_palette_from_file};
+use crate::util::palette::Palette;
 use crate::{
     cartridge::Cartridge,
     controller::{
