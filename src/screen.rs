@@ -289,6 +289,12 @@ impl eframe::App for NESApp {
                         self.menu_action = Some(EjectROM);
                     }
 
+                    if ui.button("Reset").clicked() {
+                        if let Some(nes) = &mut self.nes {
+                            nes.reset().unwrap_or_else(|e| eprintln!("Error resetting NES: {e}"));
+                        }
+                    }
+
                     if ui.button("Quit").clicked() {
                         ui.send_viewport_cmd(egui::ViewportCommand::Close);
                     }

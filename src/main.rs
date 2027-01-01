@@ -38,6 +38,12 @@ impl NES {
 
         Ok(frame_done)
     }
+
+    pub fn reset(&mut self) -> Result<(), NESError> {
+        self.ppu.reset();
+        self.cpu.reset(&mut self.ppu, &mut self.cartridge, &mut self.controllers)?;
+        Ok(())
+    }
 }
 
 fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
@@ -72,8 +78,4 @@ fn power_up(rom: &[u8]) -> Result<NES, NESError> {
         ppu,
         controllers,
     })
-}
-
-fn reset() {
-    todo!()
 }
