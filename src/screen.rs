@@ -67,13 +67,9 @@ impl NESApp {
         let image = ColorImage::filled([Framebuffer::WIDTH, Framebuffer::HEIGHT], Color32::BLACK);
         let texture = ctx.load_texture("framebuffer", image.clone(), TextureOptions::NEAREST);
 
-        // Load the default palette for now
-        let palette = load_palette_from_file("palettes/default.pal")
-            .unwrap_or_else(|_e| panic!("Default palette file is not present in emulator."));
-
         Self {
             nes: None,
-            palette,
+            palette: NESApp::get_default_palette(),
             image,
             texture,
             frame: 0,
@@ -96,13 +92,6 @@ impl NESApp {
         self.keybinds.controller_two = Box::new(StandardControllerKeybinds::default());
 
         Ok(())
-    }
-
-    pub fn load_palette(&mut self, filepath: String) {
-        match load_palette_from_file(&filepath) {
-            Ok(palette) => self.palette = palette,
-            Err(e) => eprintln!("Palette load error: {e}"),
-        }
     }
 
     pub fn run_frame(&mut self) -> Result<(), NESError> {
@@ -154,6 +143,26 @@ impl NESApp {
             .set(self.image.clone(), TextureOptions::NEAREST);
 
         Ok(())
+    }
+
+    pub fn load_palette(&mut self) {
+        let file = rfd::FileDialog::new()
+            .add_filter("NES Palette", &["pal"])
+            .add_filter("All Files", &["*"])
+            .set_directory("./")
+            .pick_file();
+
+        if let Some(filepath) = file {
+            match load_palette_from_file(filepath) {
+                Ok(palette) => self.palette = palette,
+                Err(e) => eprintln!("Palette load error: {e}"),
+            }
+        }
+    }
+
+    pub fn get_default_palette() -> Palette {
+        load_palette_from_file(PathBuf::from("palettes/default.pal"))
+            .unwrap_or_else(|_e| panic!("Default palette file is not present in emulator."))
     }
 }
 
@@ -222,7 +231,12 @@ impl eframe::App for NESApp {
                                         })
                                     });
 
-                                // TODO: make sure rebind requests are canceled here as well (unsure how to do in code)
+                                // Perform cleanup after closing the menu
+                                if !self.show_rebind_menu {
+                                    self.keybinds.controller_one.cancel_rebind_requests();
+                                    self.keybinds.controller_two.cancel_rebind_requests();
+                                }
+
                             } else {
                                 CentralPanel::default().show(ctx, |ui| {
                                     ui.horizontal(|ui| {
@@ -278,6 +292,18 @@ impl eframe::App for NESApp {
                     if ui.button("Quit").clicked() {
                         ui.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
+                });
+
+                ui.menu_button("View", |ui| {
+                    ui.menu_button("Load Palette", |ui| {
+                        if ui.button("From File...").clicked() {
+                            self.load_palette();
+                        }
+
+                        if ui.button("Default Palette").clicked() {
+                            self.palette = NESApp::get_default_palette();
+                        }
+                    })
                 });
 
                 ui.menu_button("Controls", |ui| {

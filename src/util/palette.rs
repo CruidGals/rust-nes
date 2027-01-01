@@ -1,5 +1,7 @@
 //! Functionality to load in palette of choice
 
+use std::path::PathBuf;
+
 use super::error::NESError;
 use eframe::egui::Color32;
 
@@ -8,14 +10,14 @@ pub struct Palette {
 }
 
 /// Read ALL color palettes (if available)
-pub fn load_palette_from_file(filepath: &str) -> Result<Palette, NESError> {
+pub fn load_palette_from_file(filepath: PathBuf) -> Result<Palette, NESError> {
     // Read the file
-    let palette_file = std::fs::read(filepath)?;
+    let palette_file = std::fs::read(&filepath)?;
 
     // Grab the first one
     let base_palette =
         load_palette(&palette_file, false, false, false).ok_or_else(|| NESError::Palette {
-            file: filepath.to_string(),
+            file: filepath.to_string_lossy().to_string(),
         })?;
 
     let palettes = std::array::from_fn(|emphasis| {

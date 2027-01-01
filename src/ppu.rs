@@ -649,6 +649,8 @@ impl PPU {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::cpu::test_cartridge;
     use crate::util::palette::load_palette_from_file;
@@ -684,7 +686,7 @@ mod tests {
     fn test_warmup_ends_at_the_first_prerender_line() {
         let cartridge = &mut test_cartridge();
         let mut ppu = PPU::new(PPUBus::new());
-        let palette = load_palette_from_file("palettes/2C02G_wiki.pal").unwrap();
+        let palette = load_palette_from_file(PathBuf::from("palettes/default.pal")).unwrap();
 
         while ppu.scanline != 261 || ppu.dot != 1 {
             ppu.tick(cartridge, &palette).unwrap();
@@ -944,7 +946,7 @@ mod tests {
         scanline: u16,
         dot: u16,
     ) -> Result<(), NESError> {
-        let palette = load_palette_from_file("palettes/2C02G_wiki.pal")?;
+        let palette = load_palette_from_file(PathBuf::from("palettes/default.pal"))?;
 
         while ppu.scanline != scanline || ppu.dot != dot {
             ppu.tick(cartridge, &palette)?;
