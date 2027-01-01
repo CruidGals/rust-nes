@@ -10,9 +10,7 @@ use eframe::{
 
 use crate::{
     NES, power_up, screen::MenuAction::{EjectROM, LoadROM}, util::{
-        error::NESError,
-        framebuffer::Framebuffer,
-        palette::{Palette, load_palette_from_file},
+        error::NESError, framebuffer::Framebuffer, keybinds::{Keybinds, StandardControllerKeybinds}, palette::{Palette, load_palette_from_file},
     },
 };
 
@@ -47,6 +45,9 @@ pub struct NESApp {
     frame: usize,
     last_tick: Instant,
     tick_interval: Duration,
+
+    // Logic related
+    keybinds: Keybinds,
     menu_action: Option<MenuAction>,
 }
 
@@ -71,15 +72,20 @@ impl NESApp {
             frame: 0,
             last_tick: Instant::now(),
             tick_interval: Duration::from_secs_f64(1.0 / FRAME_RATE),
+            keybinds: Keybinds::default(),
             menu_action: None,
         }
     }
 
     pub fn load_game(&mut self, filepath: PathBuf) -> Result<(), NESError> {
-        let rom = std::fs::read(filepath).unwrap();
+        let rom = std::fs::read(filepath)?;
         self.nes = Some(power_up(&rom)?);
         self.frame = 0;
         self.last_tick = Instant::now();
+        
+        // TODO: change to support more controllers, and saving keybinds across use
+        self.keybinds.controller_one = Box::new(StandardControllerKeybinds::default());
+        self.keybinds.controller_two = Box::new(StandardControllerKeybinds::default());
 
         Ok(())
     }
@@ -121,7 +127,7 @@ impl NESApp {
         let file = rfd::FileDialog::new()
             .add_filter("NES ROMs", &["nes"])
             .add_filter("All Files", &["*"])
-            .set_directory("/")
+            .set_directory("./")
             .pick_file();
 
         if let Some(file) = file {
@@ -141,11 +147,12 @@ impl NESApp {
         
         Ok(())
     }
+
 }
 
 /// TODO: Change this logic to support actual PPU drawing
 impl eframe::App for NESApp {
-    fn logic(&mut self, _ctx: &Context, _frame: &mut Frame) {
+    fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
         let now = Instant::now();
 
         // Only advance the pixel buffer when the exact interval has passed
@@ -169,6 +176,20 @@ impl eframe::App for NESApp {
                         });
                     },
                 }
+            }
+
+            // Check for key presses for both controllers
+            // Deliberatly happens before the guard in case for other keybind reads
+            if !ctx.text_edit_focused() {
+                ctx.input(|i| {
+                    if let Some(nes) = &mut self.nes {
+                        let controller_one_input = self.keybinds.controller_one.poll_state(i);
+                        let controller_two_input = self.keybinds.controller_two.poll_state(i);
+
+                        nes.controllers.controller_one.update_state(controller_one_input);
+                        nes.controllers.controller_two.update_state(controller_two_input);
+                    }
+                })
             }
 
             // Return early if no rom loaded

@@ -41,8 +41,6 @@ impl NES {
 }
 
 fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
-    // TODO: Load the screen (not started yet)
-
     run_gui()?;
 
     // Try using test rom
@@ -69,7 +67,7 @@ fn power_up(rom: &[u8]) -> Result<NES, NESError> {
     // Standard controller in port one, nothing plugged into port two
     let mut controllers = ConnectedControllers::new(
         Box::new(StandardController::new()),
-        Box::new(DisconnectedController {}),
+        Box::new(StandardController::new()),
     );
 
     let cpu = CPU::new(
