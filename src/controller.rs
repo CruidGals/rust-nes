@@ -19,6 +19,22 @@ bitflags! {
     }
 }
 
+impl Standard {
+    pub fn to_string(&self) -> String {
+        match *self {
+            Standard::A => "A".to_string(),
+            Standard::B => "B".to_string(),
+            Standard::SELECT => "Select".to_string(),
+            Standard::START => "Start".to_string(),
+            Standard::UP => "Up".to_string(),
+            Standard::DOWN => "Down".to_string(),
+            Standard::LEFT => "Left".to_string(),
+            Standard::RIGHT => "Right".to_string(),
+            _ => "".to_string(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum ControllerInput {
     None, // Purpose is to mimic controller not plugged in

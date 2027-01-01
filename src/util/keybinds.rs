@@ -1,6 +1,9 @@
-use eframe::egui::{self, InputState, Key};
+pub mod standard_controller;
+pub mod disconnected_controller;
 
-use crate::controller::{ControllerInput, Standard};
+use eframe::egui::{self, InputState};
+
+use crate::{controller::ControllerInput, util::keybinds::disconnected_controller::DisconnectedControllerKeybinds};
 
 pub struct Keybinds {
     pub controller_one: Box<dyn ControllerKeybinds>,
@@ -18,58 +21,6 @@ impl Default for Keybinds {
 
 pub trait ControllerKeybinds {
     fn poll_state(&self, input: &InputState) -> ControllerInput;
-    fn show_rebind_menu(&mut self, ui: &mut egui::Ui);
-}
-
-pub struct StandardControllerKeybinds {
-    binds: [(Standard, Key); 8],
-}
-
-impl Default for StandardControllerKeybinds {
-    fn default() -> Self {
-        Self {
-            binds: [
-                (Standard::A, Key::A),
-                (Standard::B, Key::B),
-                (Standard::SELECT, Key::ShiftRight),
-                (Standard::START, Key::Enter),
-                (Standard::UP, Key::ArrowUp),
-                (Standard::DOWN, Key::ArrowDown),
-                (Standard::LEFT, Key::ArrowLeft),
-                (Standard::RIGHT, Key::ArrowRight),
-            ],
-        }
-    }
-}
-
-impl ControllerKeybinds for StandardControllerKeybinds {
-    fn poll_state(&self, input: &InputState) -> ControllerInput {
-        // iteravely build the button pressed/down state
-        let mut buttons_pressed = Standard::empty();
-
-        for bind in &self.binds {
-            let (button, key) = bind;
-
-            if input.key_down(*key) {
-                buttons_pressed.set(*button, true);
-            }
-        }
-
-        ControllerInput::Standard(buttons_pressed)
-    }
-
-    fn show_rebind_menu(&mut self, ui: &mut egui::Ui) {
-        // TODO: add support for the rebind menu
-    }
-}
-
-pub struct DisconnectedControllerKeybinds {}
-impl ControllerKeybinds for DisconnectedControllerKeybinds {
-    fn poll_state(&self, _input: &InputState) -> ControllerInput {
-        ControllerInput::None
-    }
-
-    fn show_rebind_menu(&mut self, ui: &mut egui::Ui) {
-        // TODO: add support for the rebind menu
-    }
+    fn show_rebind_menu(&mut self, ui: &mut egui::Ui, label: String);
+    fn cancel_rebind_requests(&mut self);
 }

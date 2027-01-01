@@ -15,13 +15,8 @@ use eframe::{
 };
 
 use crate::{
-    NES, power_up,
-    screen::MenuAction::{EjectROM, LoadROM},
-    util::{
-        error::NESError,
-        framebuffer::Framebuffer,
-        keybinds::{Keybinds, StandardControllerKeybinds},
-        palette::{Palette, load_palette_from_file},
+    NES, power_up, screen::MenuAction::{EjectROM, LoadROM}, util::{
+        error::NESError, framebuffer::Framebuffer, keybinds::{Keybinds, standard_controller::StandardControllerKeybinds}, palette::{Palette, load_palette_from_file},
     },
 };
 
@@ -59,6 +54,7 @@ pub struct NESApp {
 
     // Logic related
     keybinds: Keybinds,
+    show_rebind_menu: bool,
     menu_action: Option<MenuAction>,
 }
 
@@ -72,7 +68,7 @@ impl NESApp {
         let texture = ctx.load_texture("framebuffer", image.clone(), TextureOptions::NEAREST);
 
         // Load the default palette for now
-        let palette = load_palette_from_file("palettes/2C02G_wiki.pal")
+        let palette = load_palette_from_file("palettes/default.pal")
             .unwrap_or_else(|_e| panic!("Default palette file is not present in emulator."));
 
         Self {
@@ -84,6 +80,7 @@ impl NESApp {
             last_tick: Instant::now(),
             tick_interval: Duration::from_secs_f64(1.0 / FRAME_RATE),
             keybinds: Keybinds::default(),
+            show_rebind_menu: false,
             menu_action: None,
         }
     }
@@ -206,6 +203,44 @@ impl eframe::App for NESApp {
                 })
             }
 
+            if self.show_rebind_menu {
+                ctx.show_viewport_immediate(
+                    egui::ViewportId::from_hash_of("edit_keybind_viewport"),
+                    egui::ViewportBuilder::default()
+                        .with_title("Edit Keybinds")
+                        .with_max_inner_size([400.0, 300.0]),
+
+                        |ctx, class| {
+                            // fallback
+                            if class == egui::ViewportClass::EmbeddedWindow {
+                                egui::Window::new("Edit Keybinds")
+                                    .open(&mut self.show_rebind_menu)
+                                    .show(ctx, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.vertical(|ui| self.keybinds.controller_one.show_rebind_menu(ui, "Controller One".to_string()));
+                                            ui.vertical(|ui| self.keybinds.controller_two.show_rebind_menu(ui, "Controller Two".to_string()));
+                                        })
+                                    });
+
+                                // TODO: make sure rebind requests are canceled here as well (unsure how to do in code)
+                            } else {
+                                CentralPanel::default().show(ctx, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.vertical(|ui| self.keybinds.controller_one.show_rebind_menu(ui, "Controller One".to_string()));
+                                        ui.vertical(|ui| self.keybinds.controller_two.show_rebind_menu(ui, "Controller Two".to_string()));
+                                    })
+                                });
+
+                                if ctx.input(|i| i.viewport().close_requested()) {
+                                    self.keybinds.controller_one.cancel_rebind_requests();
+                                    self.keybinds.controller_two.cancel_rebind_requests();
+                                    self.show_rebind_menu = false;
+                                }
+                            }
+                        }
+                    )
+            }
+
             // Return early if no rom loaded
             if self.nes.is_none() {
                 return;
@@ -243,7 +278,13 @@ impl eframe::App for NESApp {
                     if ui.button("Quit").clicked() {
                         ui.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-                })
+                });
+
+                ui.menu_button("Controls", |ui| {
+                    if ui.button("Edit Keybinds").clicked() {
+                        self.show_rebind_menu = true;
+                    }
+                });
             });
         });
 
