@@ -22,7 +22,7 @@ pub trait ControllerKeybinds {
 }
 
 pub struct StandardControllerKeybinds {
-    binds: [(Standard, Key); 8]
+    binds: [(Standard, Key); 8],
 }
 
 impl Default for StandardControllerKeybinds {
@@ -37,20 +37,19 @@ impl Default for StandardControllerKeybinds {
                 (Standard::DOWN, Key::ArrowDown),
                 (Standard::LEFT, Key::ArrowLeft),
                 (Standard::RIGHT, Key::ArrowRight),
-            ]
+            ],
         }
     }
 }
 
 impl ControllerKeybinds for StandardControllerKeybinds {
     fn poll_state(&self, input: &InputState) -> ControllerInput {
-
         // iteravely build the button pressed/down state
         let mut buttons_pressed = Standard::empty();
 
         for bind in &self.binds {
             let (button, key) = bind;
-            
+
             if input.key_down(*key) {
                 buttons_pressed.set(*button, true);
             }

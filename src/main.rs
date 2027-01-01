@@ -42,18 +42,6 @@ impl NES {
 
 fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     run_gui()?;
-
-    // Try using test rom
-    let rom = std::fs::read("roms/nestest.nes")?;
-    let mut nes = power_up(&rom)?;
-
-    // Setup the nestest
-    nes.cpu.pc = 0xC000;
-    while nes.cpu.instructions_ran < 8991 {
-        nes.cpu
-            .tick(&mut nes.ppu, &mut nes.cartridge, &mut nes.controllers)?;
-    }
-
     Ok(())
 }
 

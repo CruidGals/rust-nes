@@ -1,16 +1,27 @@
 //! Functionality for displaying the NES screen
 
-use std::{error::Error, path::PathBuf, time::{Duration, Instant}};
+use std::{
+    error::Error,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use eframe::{
-    CreationContext, Frame, egui::{
-        self, CentralPanel, Color32, ColorImage, Context, Image, MenuBar, Panel, TextureHandle, TextureOptions, Ui, ViewportBuilder,
+    CreationContext, Frame,
+    egui::{
+        self, CentralPanel, Color32, ColorImage, Context, Image, MenuBar, Panel, TextureHandle,
+        TextureOptions, Ui, ViewportBuilder,
     },
 };
 
 use crate::{
-    NES, power_up, screen::MenuAction::{EjectROM, LoadROM}, util::{
-        error::NESError, framebuffer::Framebuffer, keybinds::{Keybinds, StandardControllerKeybinds}, palette::{Palette, load_palette_from_file},
+    NES, power_up,
+    screen::MenuAction::{EjectROM, LoadROM},
+    util::{
+        error::NESError,
+        framebuffer::Framebuffer,
+        keybinds::{Keybinds, StandardControllerKeybinds},
+        palette::{Palette, load_palette_from_file},
     },
 };
 
@@ -82,7 +93,7 @@ impl NESApp {
         self.nes = Some(power_up(&rom)?);
         self.frame = 0;
         self.last_tick = Instant::now();
-        
+
         // TODO: change to support more controllers, and saving keybinds across use
         self.keybinds.controller_one = Box::new(StandardControllerKeybinds::default());
         self.keybinds.controller_two = Box::new(StandardControllerKeybinds::default());
@@ -144,10 +155,9 @@ impl NESApp {
         self.image.pixels.fill(Color32::BLACK);
         self.texture
             .set(self.image.clone(), TextureOptions::NEAREST);
-        
+
         Ok(())
     }
-
 }
 
 /// TODO: Change this logic to support actual PPU drawing
@@ -167,14 +177,14 @@ impl eframe::App for NESApp {
                             // TODO: Give an on GUI error message or smth
                             eprintln!("Error loading rom: {:?}", err);
                         });
-                    },
+                    }
 
                     MenuAction::EjectROM => {
                         self.eject_rom().unwrap_or_else(|err| {
                             // TODO: Give an on GUI error message or smth
                             eprintln!("Error ejecting rom: {:?}", err);
                         });
-                    },
+                    }
                 }
             }
 
@@ -186,8 +196,12 @@ impl eframe::App for NESApp {
                         let controller_one_input = self.keybinds.controller_one.poll_state(i);
                         let controller_two_input = self.keybinds.controller_two.poll_state(i);
 
-                        nes.controllers.controller_one.update_state(controller_one_input);
-                        nes.controllers.controller_two.update_state(controller_two_input);
+                        nes.controllers
+                            .controller_one
+                            .update_state(controller_one_input);
+                        nes.controllers
+                            .controller_two
+                            .update_state(controller_two_input);
                     }
                 })
             }
