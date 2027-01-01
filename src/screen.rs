@@ -29,7 +29,7 @@ pub fn run_gui() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Constant Speed Pixel Buffer",
+        "rust-nes",
         options,
         Box::new(|cc| Ok(Box::new(NESApp::new(cc)))),
     )
