@@ -2,7 +2,7 @@
  * Bus speciically to connect CPU components
  */
 
-use crate::{controller::ConnectedControllers, ppu::PPU, util::error::AccessType};
+use crate::{controller::ConnectedControllers, ppu::PPU};
 
 use super::super::cartridge::Cartridge;
 use crate::util::error::NESError;
@@ -44,11 +44,6 @@ impl CPUBus {
 
             // Catridge reads (hold interrupt vectors too)
             0x6000..=0xFFFF => cartridge.cpu_read(address),
-
-            _ => Err(NESError::Unmapped {
-                address,
-                access_type: AccessType::CPURead,
-            }),
         }
     }
 

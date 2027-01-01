@@ -6,7 +6,7 @@ use crate::util::palette::Palette;
 use crate::{
     cartridge::Cartridge,
     controller::{
-        ConnectedControllers, disconnected::DisconnectedController, standard::StandardController,
+        ConnectedControllers, standard::StandardController,
     },
     cpu::{CPU, cpubus::CPUBus},
     ppu::{PPU, ppubus::PPUBus},
@@ -75,9 +75,5 @@ fn power_up(rom: &[u8]) -> Result<NES, NESError> {
 }
 
 fn reset() {
-    todo!()
-}
-
-fn tick() {
     todo!()
 }

@@ -835,7 +835,6 @@ mod tests {
 
     #[test]
     fn test_adc_op_overflow() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -861,7 +860,6 @@ mod tests {
 
     #[test]
     fn test_adc_op_unsigned_carry() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -887,7 +885,6 @@ mod tests {
 
     #[test]
     fn test_adc_op_existing_carry() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -914,7 +911,6 @@ mod tests {
 
     #[test]
     fn test_sbc_op_borrow() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -942,7 +938,6 @@ mod tests {
 
     #[test]
     fn test_bit_op_nv_from_operand() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -968,7 +963,6 @@ mod tests {
 
     #[test]
     fn test_bit_op_zero_from_and() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -994,7 +988,6 @@ mod tests {
 
     #[test]
     fn test_cmp_op_register_greater() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -1019,7 +1012,6 @@ mod tests {
 
     #[test]
     fn test_cmp_op_register_equal() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -1044,7 +1036,6 @@ mod tests {
 
     #[test]
     fn test_cmp_op_register_less() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -1069,7 +1060,6 @@ mod tests {
 
     #[test]
     fn test_rol_op_carry_through() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,
@@ -1095,7 +1085,6 @@ mod tests {
 
     #[test]
     fn test_ror_op_carry_through() {
-        let cartridge = test_cartridge();
         let bus = CPUBus::new();
         let mut cpu = CPU::new(
             bus,

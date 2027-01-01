@@ -255,7 +255,6 @@ fn priority_multiplexer(bg_data: u8, sprite_data: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cartridge;
     use crate::cpu::test_cartridge;
     use crate::ppu::ppubus::PPUBus;
     use crate::ppu::sprite_rendering_unit::SpriteRenderingUnit;
